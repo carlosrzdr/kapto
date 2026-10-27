@@ -104,11 +104,8 @@ pub(super) async fn episodes(
     let limit = query.limit.unwrap_or(100);
     tokio::task::spawn_blocking(move || {
         let reader = store.reader()?;
-        let deleted: std::collections::BTreeSet<String> = reader
-            .deletions()?
-            .into_iter()
-            .map(|deletion| deletion.episode)
-            .collect();
+        let deleted: std::collections::BTreeSet<String> =
+            reader.deleted_episodes()?.into_iter().collect();
         let bin: BTreeMap<String, i64> = reader
             .bin()?
             .into_iter()

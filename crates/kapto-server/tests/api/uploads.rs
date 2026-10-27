@@ -61,6 +61,15 @@ async fn uploads_are_shown_by_destination_and_by_episode_with_where_each_object_
         sha256: "a".repeat(64),
         e_tag: None,
     };
+    // Throttled on its way up: still counted once it is done.
+    let throttled = UploadCounts {
+        bytes_sent: 15,
+        bytes_total: 15,
+        throttled: 2,
+    };
+    store
+        .upload_progress(going, "nas", "{}", throttled)
+        .unwrap();
     store.uploaded(going, "nas", vec![object]).unwrap();
     store.start_upload(going, "cloud", "fleet-b/one").unwrap();
     let counts = UploadCounts {
@@ -84,13 +93,15 @@ async fn uploads_are_shown_by_destination_and_by_episode_with_where_each_object_
             nas["name"].clone(),
             nas["url"].clone(),
             nas["uploaded"].clone(),
-            nas["failed"].clone()
+            nas["failed"].clone(),
+            nas["throttled"].clone()
         ),
         (
             json!("nas"),
             json!(format!("file://{}", folder.join("nas").display())),
             json!(1),
-            json!(1)
+            json!(1),
+            json!(2)
         )
     );
     let cloud = &overview["destinations"][1];

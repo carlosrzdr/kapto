@@ -144,7 +144,8 @@ pub(crate) const SCHEMA: &str = "CREATE TABLE jobs (
         warnings TEXT,
         UNIQUE (kind, episode)
     ) STRICT;
-    CREATE INDEX jobs_by_state ON jobs (state, id);";
+    CREATE INDEX jobs_by_state ON jobs (state, id);
+    CREATE INDEX jobs_by_episode ON jobs (episode, id);";
 
 const COLUMNS: &str = "id, kind, episode, state, attempts, queued_utc_ns, started_utc_ns, \
      ended_utc_ns, failure_code, failure_message, warnings";
@@ -422,6 +423,27 @@ mod tests {
 
     const FIRST: &str = "20260305T192345.123Z-1a2b3c4d";
     const SECOND: &str = "20260306T080000.000Z-5e6f7a8b";
+
+    #[test]
+    fn an_episodes_jobs_are_found_by_its_index_not_by_reading_every_job() {
+        let db = TempDb::new("by-episode");
+        let writer = db.open();
+        let connection = Connection::open(db.0.join(DATABASE_FILE)).unwrap();
+        let plan: Vec<String> = connection
+            .prepare(&format!(
+                "EXPLAIN QUERY PLAN SELECT {COLUMNS} FROM jobs WHERE episode = ?1 ORDER BY id"
+            ))
+            .unwrap()
+            .query_map([FIRST], |row| row.get(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            plan,
+            ["SEARCH jobs USING INDEX jobs_by_episode (episode=?)"]
+        );
+        drop(writer);
+    }
 
     fn states(writer: &Writer) -> Vec<(String, String, JobState, u32)> {
         let mut jobs = writer.reader().unwrap().jobs(100).unwrap();

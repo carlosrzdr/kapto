@@ -264,12 +264,44 @@ pub(crate) fn find(
         .transpose()
 }
 
-/// Every upload of every episode, without their objects.
-pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<Upload>> {
+/// Every upload not done, uploading or failed, without their objects.
+pub(crate) fn unfinished(connection: &Connection) -> rusqlite::Result<Vec<Upload>> {
     connection
-        .prepare_cached("SELECT * FROM uploads ORDER BY episode, destination")?
+        .prepare_cached(
+            "SELECT * FROM uploads WHERE state != 'uploaded' ORDER BY episode, destination",
+        )?
         .query_map([], upload)?
         .collect()
+}
+
+/// Each destination's uploads done, and the requests it throttled over
+/// all of them, by destination: counted here rather than read row by row,
+/// since uploads done only add up.
+pub(crate) fn totals(connection: &Connection) -> rusqlite::Result<Vec<DestinationTotals>> {
+    connection
+        .prepare_cached(
+            "SELECT destination, SUM(state = 'uploaded'), SUM(throttled) FROM uploads
+             GROUP BY destination ORDER BY destination",
+        )?
+        .query_map([], |row| {
+            Ok(DestinationTotals {
+                destination: row.get(0)?,
+                uploaded: row.get(1)?,
+                throttled: row.get(2)?,
+            })
+        })?
+        .collect()
+}
+
+/// One destination's uploads, counted over every episode.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DestinationTotals {
+    /// The destination's name.
+    pub destination: String,
+    /// Its uploads done.
+    pub uploaded: u64,
+    /// The requests it throttled, over every upload to it.
+    pub throttled: u64,
 }
 
 /// Every upload of `episode`, by destination.

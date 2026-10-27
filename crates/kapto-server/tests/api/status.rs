@@ -199,6 +199,38 @@ async fn storage_says_how_much_room_is_left_and_what_episodes_take() {
 }
 
 #[tokio::test]
+async fn storage_asked_again_counts_an_episode_rewritten_since_and_one_moved_into_the_bin() {
+    let folder = scratch("storage-again");
+    let data = folder.join("data");
+    let (first, second) = (
+        "20260310T120000.000Z-00000001",
+        "20260310T120500.000Z-00000002",
+    );
+    finalised_episode(&data, first, 0);
+    finalised_episode(&data, second, 300);
+    let state = state(&folder);
+    let (_, before) = call(state.clone(), "GET", "/api/storage", None).await;
+
+    // Its summary written again after finalisation, longer, as the worker
+    // writes it: beside it, then renamed over it.
+    let summary = data.join(first).join("episode.json");
+    let mut longer = std::fs::read(&summary).unwrap();
+    longer.extend_from_slice(&[b' '; 1000]);
+    kapto_store::write_whole(&summary, &longer).unwrap();
+    let (_, rewritten) = call(state.clone(), "GET", "/api/storage", None).await;
+    let grown = before["episodes_bytes"].as_u64().unwrap() + 1000;
+    assert_eq!(rewritten["episodes_bytes"], grown);
+
+    let second_bytes = files_bytes(&data.join(second));
+    std::fs::create_dir_all(data.join(".bin")).unwrap();
+    std::fs::rename(data.join(second), data.join(".bin").join(second)).unwrap();
+    let (_, binned) = call(state, "GET", "/api/storage", None).await;
+    assert_eq!(binned["episodes"], 1);
+    assert_eq!(binned["episodes_bytes"], grown - second_bytes);
+    assert_eq!(binned["bin_bytes"], second_bytes);
+}
+
+#[tokio::test]
 async fn storage_of_a_data_directory_that_isnt_there_is_an_error_with_its_cause() {
     let folder = scratch("storage-missing");
     // Serve creates it when it starts; here it was removed since.

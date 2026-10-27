@@ -30,7 +30,7 @@ use crate::jobs::{self, Job, JobFailure, JobId, JobState, Kinds, Requeued};
 use crate::manifest::FINALISED_FILE;
 use crate::models::{self, AnomalyModel};
 use crate::qa::{self, QaRun};
-use crate::uploads::{self, Upload, UploadCounts, UploadedObject};
+use crate::uploads::{self, DestinationTotals, Upload, UploadCounts, UploadedObject};
 
 /// The database's file name in the data directory.
 pub const DATABASE_FILE: &str = "kapto.db";
@@ -973,6 +973,16 @@ impl Reader {
         deletions::all(&self.0).map_err(query_failed)
     }
 
+    /// The ID of every episode deleted here, in order: those stored only
+    /// at destinations.
+    ///
+    /// # Errors
+    ///
+    /// `store.query_failed` if reading failed.
+    pub fn deleted_episodes(&self) -> Result<Vec<String>, KaptoError> {
+        deletions::episodes(&self.0).map_err(query_failed)
+    }
+
     /// Every upload that failed, by episode and destination, without its
     /// objects: none are recorded before an upload is done.
     ///
@@ -1010,14 +1020,24 @@ impl Reader {
         jobs::count(&self.0, kind, state).map_err(query_failed)
     }
 
-    /// Every upload of every episode, by episode and destination, without
-    /// their objects.
+    /// Every upload not done, uploading or failed, by episode and
+    /// destination, without their objects.
     ///
     /// # Errors
     ///
     /// `store.query_failed` if reading failed.
-    pub fn all_uploads(&self) -> Result<Vec<Upload>, KaptoError> {
-        uploads::all(&self.0).map_err(query_failed)
+    pub fn unfinished_uploads(&self) -> Result<Vec<Upload>, KaptoError> {
+        uploads::unfinished(&self.0).map_err(query_failed)
+    }
+
+    /// Each destination uploaded to: its uploads done and the requests it
+    /// throttled, by destination.
+    ///
+    /// # Errors
+    ///
+    /// `store.query_failed` if reading failed.
+    pub fn upload_totals(&self) -> Result<Vec<DestinationTotals>, KaptoError> {
+        uploads::totals(&self.0).map_err(query_failed)
     }
 
     /// Every job of `episode`, oldest first.

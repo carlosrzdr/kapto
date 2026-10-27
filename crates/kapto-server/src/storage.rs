@@ -7,8 +7,17 @@
 //! the staging folder, where the episode being recorded grows. Free space is
 //! what the file system leaves to Kapto's user (`statvfs`'s `f_bavail`), not
 //! counting the share it keeps for root.
+//!
+//! The page asks once a second, so a finalised episode's size is counted
+//! once and kept until its folder changes: what is written into one after
+//! finalisation (its summary, its checks' results) is renamed into it,
+//! which changes the folder's modification time. The staging folder is
+//! counted every time, since it grows while an episode is recorded.
 
-use std::path::Path;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+use std::time::SystemTime;
 
 use kapto_capture::disk::DiskLimits;
 use kapto_capture::finalise::STAGING_DIR;
@@ -64,17 +73,70 @@ pub fn measure(data_dir: &Path, limits: DiskLimits) -> Result<Storage, KaptoErro
         .into_iter()
         .filter(|folder| !folder.starts_with(&bin))
         .collect();
+    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut seen = HashSet::with_capacity(folders.len());
+    let episodes_bytes = folders
+        .iter()
+        .map(|folder| kept.size(folder, &mut seen))
+        .sum();
+    let bin_bytes = std::fs::read_dir(&bin).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| match entry.file_type() {
+                Ok(kind) if kind.is_dir() => kept.size(&entry.path(), &mut seen),
+                Ok(kind) if kind.is_file() => entry.metadata().map_or(0, |data| data.len()),
+                _ => 0,
+            })
+            .sum()
+    });
+    kept.forget_others(data_dir, &seen);
+    drop(kept);
     Ok(Storage {
         data_dir: data_dir.display().to_string(),
         total_bytes,
         free_bytes,
         episodes: folders.len() as u64,
-        episodes_bytes: folders.iter().map(|folder| size(folder)).sum(),
+        episodes_bytes,
         staging_bytes: size(&data_dir.join(STAGING_DIR)),
-        bin_bytes: size(&bin),
+        bin_bytes,
         warn_below_bytes: limits.warn_below,
         stop_below_bytes: limits.stop_below,
     })
+}
+
+/// Each folder counted, with its modification time when it was: one
+/// server measures one data directory, though tests measure several.
+static KEPT: Mutex<Kept> = Mutex::new(Kept(None));
+
+struct Kept(Option<HashMap<PathBuf, (SystemTime, u64)>>);
+
+impl Kept {
+    /// `folder`'s size, counted again only if it changed since it last
+    /// was; `folder` is added to `seen`. One whose time can't be read is
+    /// counted every time.
+    fn size(&mut self, folder: &Path, seen: &mut HashSet<PathBuf>) -> u64 {
+        seen.insert(folder.to_path_buf());
+        let Ok(modified) = std::fs::metadata(folder).and_then(|data| data.modified()) else {
+            return size(folder);
+        };
+        let sizes = self.0.get_or_insert_with(HashMap::new);
+        match sizes.get(folder) {
+            Some(&(when, bytes)) if when == modified => bytes,
+            _ => {
+                let bytes = size(folder);
+                sizes.insert(folder.to_path_buf(), (modified, bytes));
+                bytes
+            }
+        }
+    }
+
+    /// Forgets the folders in `data_dir` not in `seen`: episodes deleted,
+    /// or moved into or out of the bin.
+    fn forget_others(&mut self, data_dir: &Path, seen: &HashSet<PathBuf>) {
+        if let Some(sizes) = &mut self.0 {
+            sizes.retain(|folder, _| !folder.starts_with(data_dir) || seen.contains(folder));
+        }
+    }
 }
 
 /// The file system's size and the bytes left to unprivileged users.

@@ -36,4 +36,4 @@ pub use qa::{
     CheckKind, QaResult, QaRun, Simulated, SimulatedKnot, SimulatedPause, SimulatedReset,
     TimeRange, Verdict,
 };
-pub use uploads::{Upload, UploadCounts, UploadState, UploadedObject};
+pub use uploads::{DestinationTotals, Upload, UploadCounts, UploadState, UploadedObject};

@@ -115,6 +115,14 @@ pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<Deletion>> {
         .collect()
 }
 
+/// The ID of every episode deleted, without what was kept of it.
+pub(crate) fn episodes(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+    connection
+        .prepare_cached("SELECT episode FROM deletions ORDER BY episode")?
+        .query_map([], |row| row.get(0))?
+        .collect()
+}
+
 /// The summary of each deleted episode the index doesn't hold, by ID.
 pub(crate) fn not_indexed(tx: &Transaction<'_>) -> rusqlite::Result<Vec<(String, String)>> {
     tx.prepare_cached(

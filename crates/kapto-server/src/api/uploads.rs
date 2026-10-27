@@ -176,46 +176,47 @@ pub fn overview(
     reader: &Reader,
     destinations: &[UploadDestination],
 ) -> Result<UploadsOverview, KaptoError> {
-    let all = reader.all_uploads()?;
+    let unfinished = reader.unfinished_uploads()?;
+    let totals = reader.upload_totals()?;
     let mut statuses: Vec<DestinationStatus> = destinations
         .iter()
-        .map(|destination| DestinationStatus {
-            destination: destination.clone(),
-            uploading: 0,
-            uploaded: 0,
-            failed: 0,
-            stuck: 0,
-            bytes_sent: 0,
-            bytes_total: 0,
-            throttled: 0,
+        .map(|destination| {
+            let total = totals
+                .iter()
+                .find(|total| total.destination == destination.name);
+            DestinationStatus {
+                destination: destination.clone(),
+                uploading: 0,
+                uploaded: total.map_or(0, |total| total.uploaded),
+                failed: 0,
+                stuck: 0,
+                bytes_sent: 0,
+                bytes_total: 0,
+                throttled: total.map_or(0, |total| total.throttled),
+            }
         })
         .collect();
-    for upload in &all {
+    for upload in &unfinished {
         let Some(status) = statuses
             .iter_mut()
             .find(|status| status.destination.name == upload.destination)
         else {
             continue;
         };
-        status.throttled += upload.counts.throttled;
         match upload.state {
             UploadState::Uploading => {
                 status.uploading += 1;
                 status.bytes_sent += upload.counts.bytes_sent;
                 status.bytes_total += upload.counts.bytes_total;
             }
-            UploadState::Uploaded => status.uploaded += 1,
+            UploadState::Uploaded => {}
             UploadState::Failed => {
                 status.failed += 1;
                 status.stuck += u64::from(stuck(upload));
             }
         }
     }
-    let mut uploads: Vec<UploadStatus> = all
-        .iter()
-        .filter(|upload| upload.state != UploadState::Uploaded)
-        .map(status)
-        .collect();
+    let mut uploads: Vec<UploadStatus> = unfinished.iter().map(status).collect();
     uploads.sort_by_key(|upload| std::cmp::Reverse(upload.started_utc_ns));
     Ok(UploadsOverview {
         waiting: reader.count_jobs(UPLOAD, JobState::Queued)?,
