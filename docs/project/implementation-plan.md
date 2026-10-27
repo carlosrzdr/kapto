@@ -1065,3 +1065,11 @@ The other work packages wait until then.
     tools read it as it is; MessagePack has no MCAP encoding and stays
     Kapto's. A change to the recording format, decided before the first
     release.
+12. **Layout mistakes in the lint.** `kapto package lint` counts a mistake
+    in a package's `layout.toml` (`layout.unknown_key`) as an error, while
+    serve takes it as a warning and shows the layout made from the roles.
+    Proposed: a warning in the lint, as Kapto can use the package.
+13. **Xacro description folders.** A ROS description folder in the
+    packages folder is made into a package only from a `.urdf`; a xacro
+    one needs `--urdf` and `made_from_urdf` to expand it, hashing what it
+    includes, as `kapto package import` does.

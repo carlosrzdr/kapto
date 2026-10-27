@@ -20,8 +20,16 @@ use kapto_core::RecvTime;
 use kapto_testkit::scratch;
 
 fn bridge(folder: &Path, mapping: &Path, [stream_port]: &[String; 1]) -> Output {
+    bridge_command(folder, mapping, stream_port, "1")
+        .output()
+        .unwrap()
+}
+
+/// `kapto viz-bridge` for the sample arm, for `seconds`.
+fn bridge_command(folder: &Path, mapping: &Path, stream_port: &str, seconds: &str) -> Command {
     let arm7 = root().join("packages/arm7");
-    Command::new(env!("CARGO_BIN_EXE_kapto"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kapto"));
+    command
         .arg("viz-bridge")
         .arg("--robot")
         .arg(arm7.join("urdf/arm7.urdf"))
@@ -29,15 +37,56 @@ fn bridge(folder: &Path, mapping: &Path, [stream_port]: &[String; 1]) -> Output 
         .arg(arm7.join("streams.toml"))
         .arg("--mapping")
         .arg(mapping)
-        .args(["--duration", "1", "--viewer-stream-port", stream_port])
+        .args(["--duration", seconds, "--viewer-stream-port", stream_port])
         .arg("--viewer-tap-socket")
         .arg(folder.join("tap.sock"))
         .arg("--data-dir")
         .arg(folder)
         .env_clear()
-        .env("HOME", folder)
-        .output()
+        .env("HOME", folder);
+    command
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn every_thread_of_the_bridge_runs_a_little_below_capture() {
+    let folder = scratch("bridge-nice");
+    let [port] = free_tcp_ports();
+    let mut bridge = bridge_command(
+        &folder,
+        &root().join("packages/arm7/mapping.toml"),
+        &port,
+        "10",
+    )
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+    // Once it streams, its threads have started.
+    let mut said = String::new();
+    std::io::BufRead::read_line(
+        &mut std::io::BufReader::new(bridge.stdout.as_mut().unwrap()),
+        &mut said,
+    )
+    .unwrap();
+    assert!(said.starts_with("Streaming arm7"), "{said}");
+    let threads: Vec<(String, i32)> = std::fs::read_dir(format!("/proc/{}/task", bridge.id()))
         .unwrap()
+        .map(|entry| {
+            let task = entry.unwrap().path();
+            let name = std::fs::read_to_string(task.join("comm")).unwrap();
+            let stat = std::fs::read_to_string(task.join("stat")).unwrap();
+            // After the name in brackets, the nice value is the 17th field.
+            let fields: Vec<&str> = stat[stat.rfind(')').unwrap() + 2..].split(' ').collect();
+            (name.trim().to_owned(), fields[16].parse().unwrap())
+        })
+        .collect();
+    bridge.kill().unwrap();
+    let _ = bridge.wait();
+    assert!(threads.len() > 1, "{threads:?}");
+    for (name, nice) in &threads {
+        assert_eq!(*nice, 5, "{name}");
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]

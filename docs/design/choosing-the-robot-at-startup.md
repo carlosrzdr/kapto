@@ -19,15 +19,21 @@ one with `config.robot_ambiguous`:
 
 - **A package**, by ID or folder: `--package` or `KAPTO_ROBOT`. Every
   folder under the packages folder is found at startup. A folder that is a
-  ROS description package, with a URDF but no `package.toml`, is made into
-  a Kapto package on the data volume, as `kapto package import` makes one.
+  ROS description package, with one `.urdf` (in its `urdf/` folder or at its
+  top) but no `package.toml`, is made into a Kapto package on the data
+  volume, as `--urdf` makes one, and is named by its folder's name; its
+  meshes are found beside it and among the packages next to it. A xacro
+  description is made into one *(planned)*; until then `kapto package
+  import` expands it.
 - **A URDF**: `--urdf` or `KAPTO_URDF`, with meshes found beside it or
   under `KAPTO_MESH_PATH`. It is made into a package on the data volume,
   `<data>/packages/<id>`, named after the URDF's robot.
 - **The three files**, as before.
 
-With none given, the one package in the packages folder is used if there
-is exactly one.
+With none given, the one package or description in the packages folder is
+used if there is exactly one. A package Kapto made from a description
+isn't one more to choose from, so the data volume can hold the packages
+folder.
 
 A package made from a mount is never written into the mount. It is made
 again only when what it was made from changes: the source's content hash
@@ -46,8 +52,9 @@ the URDF changes. A robot that sends anything else gets a
 `streams.toml` and a `mapping.toml`, which turns it into a package.
 
 A robot that fails its lint doesn't stop serve. Serve logs the same report
-as `kapto package lint` once, then runs with the robot marked invalid: the
-API and web UI show the report, and recording is refused with
+as `kapto package lint` once, when it finds anything. A robot it can't load
+then runs marked invalid: the API and web UI show the reasons, and
+recording is refused with
 `capture.robot_invalid` until the robot is fixed and serve restarted. A
 ROS 2 stream in a build without ROS 2 is one such problem. In the plain
 image, a URDF-only robot is shown with the remedy: use the ROS 2 image, or

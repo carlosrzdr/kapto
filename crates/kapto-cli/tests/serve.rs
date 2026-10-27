@@ -267,6 +267,18 @@ fn a_layout_with_a_mistake_is_a_warning_and_the_made_layout_is_used() {
         .filter_map(|warning| warning["code"].as_str())
         .collect();
     assert_eq!(codes, ["layout.unknown_key"]);
+    // Said once when serve starts, as `kapto package lint` says it.
+    let lines = serve.lines.lock().unwrap().clone();
+    let said = |text: &str| lines.iter().filter(|line| line.contains(text)).count();
+    assert_eq!(
+        said("checked as `kapto package lint` checks it"),
+        1,
+        "{lines:#?}"
+    );
+    assert!(
+        lines.iter().any(|line| line.contains("layout.unknown_key")),
+        "{lines:#?}"
+    );
 }
 
 #[test]
@@ -811,14 +823,19 @@ fn contents(folder: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 /// What serve says making the package from `urdf`, then ending as the
 /// API's port is taken.
 fn made_once(folder: &std::path::Path, urdf: &std::path::Path) -> String {
+    let mut given = vec![std::ffi::OsString::from("--urdf"), urdf.into()];
+    given.extend(["--mesh-path".into(), folder.join("vendor").into()]);
+    served_once(folder, &given)
+}
+
+/// What serve, given `given` with its data in `folder`'s `data`, says
+/// choosing its robot, then ending as the API's port is taken.
+fn served_once(folder: &std::path::Path, given: &[std::ffi::OsString]) -> String {
     let taken = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = taken.local_addr().unwrap().port().to_string();
     let output = Command::new(env!("CARGO_BIN_EXE_kapto"))
         .args(["serve", "--port", &port])
-        .arg("--urdf")
-        .arg(urdf)
-        .arg("--mesh-path")
-        .arg(folder.join("vendor"))
+        .args(given)
         .arg("--data-dir")
         .arg(folder.join("data"))
         .env_clear()
@@ -827,6 +844,51 @@ fn made_once(folder: &std::path::Path, urdf: &std::path::Path) -> String {
     let stderr = String::from_utf8(output.stderr).unwrap();
     assert!(stderr.contains("error[server.listen_failed]"), "{stderr}");
     stderr
+}
+
+#[test]
+fn a_ros_description_folder_among_the_packages_is_made_into_a_package_once() {
+    let folder = scratch("robot-description");
+    // The packages folder is the data directory's, where packages are made.
+    let description = folder.join("data/packages/test_arm_description");
+    std::fs::create_dir_all(description.join("urdf")).unwrap();
+    std::fs::create_dir_all(description.join("meshes")).unwrap();
+    std::fs::write(
+        description.join("meshes/base.stl"),
+        b"solid base\nendsolid base\n",
+    )
+    .unwrap();
+    let urdf = std::fs::read_to_string(vendor_urdf(&folder)).unwrap();
+    std::fs::write(description.join("urdf/test_arm.urdf"), urdf).unwrap();
+    let before = contents(&description);
+
+    // Nothing given: the one description is the robot, made into a package
+    // and served, its mesh found among the packages beside it.
+    let made = "Made the robot package test_arm";
+    let said = served_once(&folder, &[]);
+    assert!(said.contains(made), "{said}");
+    assert!(
+        folder
+            .join("data/packages/test_arm/test_arm_description/meshes/base.stl")
+            .is_file()
+    );
+    // Started again, the package made from it isn't one more to choose
+    // from, and isn't made again.
+    let said = served_once(&folder, &[]);
+    assert!(!said.contains("config.robot_ambiguous"), "{said}");
+    assert!(!said.contains(made), "{said}");
+    // By its folder's name too: found, and the package already made used.
+    let said = served_once(
+        &folder,
+        &["--package".into(), "test_arm_description".into()],
+    );
+    assert!(!said.contains("package.not_found"), "{said}");
+    assert!(!said.contains(made), "{said}");
+    assert_eq!(
+        contents(&description),
+        before,
+        "the description is left as it is"
+    );
 }
 
 #[test]

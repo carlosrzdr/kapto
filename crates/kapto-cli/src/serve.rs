@@ -38,6 +38,7 @@ use kapto_store::Writer;
 use crate::SettingFlags;
 use crate::capture::disk_limits;
 use crate::overview::overview;
+use crate::package::Description;
 use crate::record::{RecordSettings, load_plan};
 use crate::station::Outcome;
 use crate::viz_bridge::prepare;
@@ -158,7 +159,10 @@ fn chosen(args: &ServeArgs, packages: &Path, data: &Path) -> Outcome<RobotFiles>
         ]);
     }
     if let Some(wanted) = &args.package {
-        let folder = crate::package::find_in(packages, wanted)?;
+        let folder = match Description::named(packages, wanted) {
+            Some(description) => description.made(&args.mesh_path, data)?,
+            None => crate::package::find_in(packages, wanted)?,
+        };
         return Ok(RobotFiles::of(&load_package(&folder)?));
     }
     // The three files are given together or not at all, as the arguments
@@ -176,22 +180,40 @@ fn chosen(args: &ServeArgs, packages: &Path, data: &Path) -> Outcome<RobotFiles>
         return Ok(RobotFiles::of(&load_package(&folder)?));
     }
     let (mut found, mut errors) = discover(packages);
-    match found.len() {
-        1 => Ok(RobotFiles::of(&found.remove(0))),
-        0 => {
+    let mut descriptions = Description::all(packages);
+    // A package made from a description is the description's, not one
+    // more to choose from: the data directory may be the packages folder.
+    if !descriptions.is_empty() {
+        found.retain(|package| !made_by_kapto(package));
+    }
+    match (found.len(), descriptions.len()) {
+        (1, 0) => Ok(RobotFiles::of(&found.remove(0))),
+        (0, 1) => {
+            let folder = descriptions.remove(0).made(&args.mesh_path, data)?;
+            Ok(RobotFiles::of(&load_package(&folder)?))
+        }
+        (0, 0) => {
             errors.insert(
                 0,
                 KaptoError::new(ErrorCode::PackageNotFound).detail(format!(
-                    "no robot was given (`--package` or `KAPTO_ROBOT`, `--urdf` or `KAPTO_URDF`, or `--robot`, `--streams` and `--mapping`), and there is no package in {} to serve",
+                    "no robot was given (`--package` or `KAPTO_ROBOT`, `--urdf` or `KAPTO_URDF`, or `--robot`, `--streams` and `--mapping`), and there is no package or robot description in {} to serve",
                     packages.display()
                 )),
             );
             Err(errors)
         }
         _ => {
-            let ids: Vec<&str> = found
+            let ids: Vec<String> = found
                 .iter()
-                .map(|package| package.manifest.id.as_str())
+                .map(|package| package.manifest.id.clone())
+                .chain(descriptions.iter().map(|description| {
+                    description
+                        .folder
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                }))
                 .collect();
             Err(vec![
                 KaptoError::new(ErrorCode::ConfigRobotAmbiguous).detail(format!(
@@ -203,6 +225,17 @@ fn chosen(args: &ServeArgs, packages: &Path, data: &Path) -> Outcome<RobotFiles>
             ])
         }
     }
+}
+
+/// Whether `package` is one Kapto made from a URDF, which keeps what it
+/// was made from beside it.
+fn made_by_kapto(package: &Package) -> bool {
+    package.folder.file_name().is_some_and(|name| {
+        package
+            .folder
+            .with_file_name(format!("{}.source", name.to_string_lossy()))
+            .is_file()
+    })
 }
 
 /// Whether this Kapto can receive every stream `declarations` declares: a
@@ -254,6 +287,25 @@ fn robot(
     ))
 }
 
+/// Lints the package `files` come from, if they come from one, saying its
+/// report once as `kapto package lint` would when it found anything.
+fn say_lint(files: &RobotFiles, packages: &Path) {
+    let Some(package) = crate::record::loaded_package(&files.streams) else {
+        return;
+    };
+    // `package://` paths are looked up among the packages, and next to
+    // this one, as `kapto package lint` does.
+    let mut search = vec![packages.to_path_buf()];
+    search.extend(package.folder.parent().map(Path::to_path_buf));
+    let report = kapto_robot::lint(&package.folder, &search);
+    if !report.findings.is_empty() {
+        say!(
+            "The robot's package, checked as `kapto package lint` checks it:\n{}",
+            report.to_text()
+        );
+    }
+}
+
 /// The robot serve runs with, and the robot as the API shows it and the
 /// web UI draws it; or none, when it can't be served, and the reasons as
 /// the API shows them, said once here. Checked here once, rather than by
@@ -266,6 +318,9 @@ fn served(
     Option<RobotFiles>,
     (Arc<RobotOverview>, Arc<Scene>, Layouts),
 ) {
+    if let Ok(files) = &given {
+        say_lint(files, &deployment.packages_dir.value);
+    }
     let served = given.and_then(|files| {
         let (declarations, _) = load_plan(&files.streams, &RecordSettings::of(deployment))?;
         receivable(&declarations)?;

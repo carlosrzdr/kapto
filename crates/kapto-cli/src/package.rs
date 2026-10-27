@@ -262,6 +262,85 @@ pub(crate) fn find_in(packages: &Path, wanted: &str) -> Result<PathBuf, Vec<Kapt
     Ok(package.folder)
 }
 
+/// A ROS description package: a folder without a `package.toml` whose
+/// robot is one `.urdf` file, in its `urdf/` folder or at its top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Description {
+    /// The folder.
+    pub(crate) folder: PathBuf,
+    /// Its URDF.
+    pub(crate) urdf: PathBuf,
+}
+
+impl Description {
+    /// The description in `folder`, if it is one.
+    pub(crate) fn in_folder(folder: &Path) -> Option<Self> {
+        if folder.join(kapto_config::PACKAGE_FILE).exists() {
+            return None;
+        }
+        let urdfs = |at: &Path| -> Vec<PathBuf> {
+            let Ok(entries) = std::fs::read_dir(at) else {
+                return Vec::new();
+            };
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.is_file() && path.extension().is_some_and(|ext| ext == "urdf"))
+                .collect()
+        };
+        let mut found = urdfs(&folder.join("urdf"));
+        if found.is_empty() {
+            found = urdfs(folder);
+        }
+        match <[PathBuf; 1]>::try_from(found) {
+            Ok([urdf]) => Some(Self {
+                folder: folder.to_path_buf(),
+                urdf,
+            }),
+            Err(_) => None,
+        }
+    }
+
+    /// The description `wanted` names: a folder, or a folder's name in
+    /// `packages`.
+    pub(crate) fn named(packages: &Path, wanted: &str) -> Option<Self> {
+        let given = Path::new(wanted);
+        let folder = if given.is_dir() {
+            given.to_path_buf()
+        } else {
+            packages.join(wanted)
+        };
+        Self::in_folder(&folder)
+    }
+
+    /// Every description in `packages`, by folder name.
+    pub(crate) fn all(packages: &Path) -> Vec<Self> {
+        let Ok(entries) = std::fs::read_dir(packages) else {
+            return Vec::new();
+        };
+        let mut found: Vec<Self> = entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| Self::in_folder(&entry.path()))
+            .collect();
+        found.sort_by(|a, b| a.folder.cmp(&b.folder));
+        found
+    }
+
+    /// The package made from it in `data`, as from `--urdf`: its meshes
+    /// are looked for beside it, among the packages next to it (for
+    /// `package://` paths) and in `mesh_path`.
+    pub(crate) fn made(
+        &self,
+        mesh_path: &[PathBuf],
+        data: &Path,
+    ) -> Result<PathBuf, Vec<KaptoError>> {
+        let mut search = vec![self.folder.clone()];
+        search.extend(self.folder.parent().map(Path::to_path_buf));
+        search.extend(mesh_path.iter().cloned());
+        made_from_urdf(&self.urdf, &search, data)
+    }
+}
+
 /// How long `/joint_states` is listened to, making a package from a URDF,
 /// to learn its rate.
 const LISTEN: std::time::Duration = std::time::Duration::from_secs(3);

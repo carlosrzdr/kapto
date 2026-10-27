@@ -31,6 +31,11 @@ pub(crate) fn viz_bridge(flags: &SettingFlags, args: &VizBridgeArgs) -> ExitCode
     }
 }
 
+/// The viewer bridge's nice value: a little below capture and serve, at
+/// the default 0, so drawing the live view never takes a core from
+/// recording; above the worker's 10.
+const NICE: i32 = 5;
+
 fn run(flags: &SettingFlags, args: &VizBridgeArgs) -> Result<(), Vec<KaptoError>> {
     // SIGTERM, once serve has ended, ends the bridge at once: it has
     // nothing to finish.
@@ -38,6 +43,11 @@ fn run(flags: &SettingFlags, args: &VizBridgeArgs) -> Result<(), Vec<KaptoError>
         && let Err(error) = crate::parent::end_with(parent)
     {
         say!("The viewer bridge won't end with serve: {error}");
+    }
+    // Before any thread starts, so every thread has it: below capture and
+    // serve, above the worker.
+    if let Err(error) = rustix::process::setpriority_process(None, NICE) {
+        say!("The viewer bridge runs at normal priority: can't lower it: {error}");
     }
     let (_, deployment) = crate::config::load(flags)?;
     let prepared = prepare(
