@@ -15,8 +15,8 @@
 //!
 //! The thread also tells capture, on the same connection, how often it
 //! wants each camera's frames: as often as the history keeps them with no
-//! page open, as often as the page wanting most shows them otherwise, and
-//! again whenever that changes. Capture then copies and sends no frame
+//! page drawing that camera, as often as the page wanting most shows them
+//! otherwise, and again whenever that changes. Capture then copies and sends no frame
 //! nothing here would use.
 
 use std::collections::BTreeMap;
@@ -211,8 +211,8 @@ impl Reader {
     /// Tells capture how often the bridge now wants each camera's frames,
     /// if that changed since it was last told. `false` if capture has gone.
     fn tell(&mut self, connection: &mut UnixStream) -> bool {
-        let wanted = self.photographer.wanted_interval();
         for ((stream, _), told) in self.cameras.iter().zip(&mut self.told) {
+            let wanted = self.photographer.wanted_interval(*stream);
             if *told == Some(wanted) {
                 continue;
             }

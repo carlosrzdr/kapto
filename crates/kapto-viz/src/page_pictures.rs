@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A page's share of cameras' pictures. The bridge sends each page at most
-//! so many pictures a second across all its cameras, each an even share no
-//! more than each camera's own cap, so more cameras mean fewer pictures of
-//! each rather than the robot's frames waiting behind them on the page's
-//! connection. Until a camera's share allows another picture only its
-//! newest waits, the page always getting the newest and never a backlog.
+//! so many pictures a second across the cameras it shows, each an even
+//! share no more than each camera's own cap, so more cameras mean fewer
+//! pictures of each rather than the robot's frames waiting behind them on
+//! the page's connection. Until a camera's share allows another picture
+//! only its newest waits, the page always getting the newest and never a
+//! backlog. A camera the page says it doesn't draw is sent nothing and
+//! takes no share.
 
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -58,11 +60,17 @@ pub enum Offered {
     /// It replaced a picture that had been due for longer than a page
     /// takes to look: the page is slow, and missed it.
     Dropped,
+    /// The page doesn't draw its camera, so it isn't kept.
+    Unshown,
 }
 
 /// One page's pictures waiting for their camera's share.
 #[derive(Debug)]
 pub struct Waiting {
+    share: PageShare,
+    /// The cameras the page may show, by their stream.
+    cameras: Vec<u16>,
+    /// The time between two pictures of one camera it shows.
     interval: Duration,
     /// Each camera's newest, with when it was offered.
     newest: BTreeMap<u16, (Bytes, Instant)>,
@@ -74,11 +82,14 @@ pub struct Waiting {
 }
 
 impl Waiting {
-    /// Nothing waiting, each camera's pictures `interval` apart.
+    /// Nothing waiting, `cameras` sharing the page's pictures by `share`:
+    /// all of them, until the page says which it draws.
     #[must_use]
-    pub fn new(interval: Duration) -> Self {
+    pub fn new(share: PageShare, cameras: Vec<u16>) -> Self {
         Self {
-            interval,
+            interval: share.interval(cameras.len()),
+            share,
+            cameras,
             newest: BTreeMap::new(),
             due: BTreeMap::new(),
             widths: BTreeMap::new(),
@@ -86,9 +97,25 @@ impl Waiting {
     }
 
     /// Takes how wide the page draws each camera, `(stream, width)`, in
-    /// place of what it said before.
+    /// place of what it said before: the cameras it draws share its
+    /// pictures from now on, and one it no longer draws waits no more.
     pub fn set_widths(&mut self, widths: impl IntoIterator<Item = (u16, u32)>) {
         self.widths = widths.into_iter().collect();
+        let shown = self
+            .cameras
+            .iter()
+            .filter(|stream| self.shows(**stream))
+            .count();
+        self.interval = self.share.interval(shown);
+        let widths = &self.widths;
+        self.newest
+            .retain(|stream, _| widths.get(stream).is_none_or(|width| *width > 0));
+    }
+
+    /// Whether the page draws camera `stream`: unless it said it doesn't.
+    #[must_use]
+    pub fn shows(&self, stream: u16) -> bool {
+        self.widths.get(&stream).is_none_or(|width| *width > 0)
     }
 
     /// How wide the page draws camera `stream`, if it has said.
@@ -97,7 +124,7 @@ impl Waiting {
         self.widths.get(&stream).copied()
     }
 
-    /// The time between two pictures of one camera.
+    /// The time between two pictures of one camera the page shows.
     #[must_use]
     pub fn interval(&self) -> Duration {
         self.interval
@@ -120,15 +147,19 @@ impl Waiting {
 
     /// Whether camera `stream`'s share would take a picture offered now
     /// by `by`, when its next frame is expected: if not, a picture made of
-    /// this frame would only be replaced by the next.
+    /// this frame would only be replaced by the next. Never for a camera
+    /// the page doesn't draw.
     #[must_use]
     pub fn wants(&self, stream: u16, by: Instant) -> bool {
-        self.due(stream, by)
+        self.shows(stream) && self.due(stream, by)
     }
 
     /// Keeps `picture` as camera `stream`'s newest at `now`, in place of any
-    /// waiting.
+    /// waiting, if the page draws that camera.
     pub fn offer(&mut self, stream: u16, picture: Bytes, now: Instant) -> Offered {
+        if !self.shows(stream) {
+            return Offered::Unshown;
+        }
         let due_from = self.due_from(stream);
         match self.newest.insert(stream, (picture, now)) {
             None => Offered::Waits,
@@ -172,6 +203,15 @@ impl Waiting {
 mod tests {
     use super::*;
 
+    /// Cameras 1 and 2 on a page, each a picture every 100 ms.
+    fn waiting() -> Waiting {
+        let share = PageShare {
+            pictures_per_second: 20,
+            camera_max_fps: 10,
+        };
+        Waiting::new(share, vec![1, 2])
+    }
+
     #[test]
     fn a_pages_pictures_are_shared_evenly_among_its_cameras_within_each_cap() {
         let share = PageShare::default();
@@ -188,7 +228,7 @@ mod tests {
     fn only_each_cameras_newest_waits_for_its_share_and_is_sent_when_due() {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
-        let mut waiting = Waiting::new(Duration::from_millis(100));
+        let mut waiting = waiting();
         let picture = |n: u8| Bytes::from(vec![n]);
 
         // The first picture of a camera goes at once.
@@ -219,7 +259,7 @@ mod tests {
     #[test]
     fn a_camera_offered_at_its_share_with_jitter_is_sent_every_picture() {
         let start = Instant::now();
-        let mut waiting = Waiting::new(Duration::from_millis(100));
+        let mut waiting = waiting();
         let mut sent = 0;
         // Ten a second, each up to 12 ms early or late, as capture offers
         // them at the share's rate, the page looking 0 to 30 ms later.
@@ -241,7 +281,7 @@ mod tests {
     fn a_camera_is_wanted_only_if_its_share_takes_a_picture_before_its_next_frame() {
         let start = Instant::now();
         let at = |ms: u64| start + Duration::from_millis(ms);
-        let mut waiting = Waiting::new(Duration::from_millis(100));
+        let mut waiting = waiting();
         // Never sent: wanted at once.
         assert!(waiting.wants(1, at(0)));
         waiting.offer(1, Bytes::from_static(b"a"), at(0));
@@ -252,5 +292,35 @@ mod tests {
         assert!(waiting.wants(1, at(110)));
         // Another camera has its own share.
         assert!(waiting.wants(2, at(10)));
+    }
+
+    #[test]
+    fn only_the_cameras_a_page_draws_share_its_pictures_and_are_sent() {
+        let start = Instant::now();
+        let share = PageShare {
+            pictures_per_second: 30,
+            camera_max_fps: 30,
+        };
+        let mut waiting = Waiting::new(share, vec![1, 2, 3]);
+        // Until it says, every camera is drawn: 10 a second each.
+        assert_eq!(waiting.interval(), Duration::from_secs(1) / 10);
+        waiting.offer(3, Bytes::from_static(b"3"), start);
+        // It draws two: 15 each; the third waits no more and isn't wanted.
+        waiting.set_widths([(1, 640), (2, 384), (3, 0)]);
+        assert_eq!(waiting.interval(), Duration::from_secs(1) / 15);
+        assert!(!waiting.shows(3));
+        assert!(!waiting.wants(3, start));
+        assert_eq!(
+            waiting.offer(3, Bytes::from_static(b"3"), start),
+            Offered::Unshown
+        );
+        assert_eq!(waiting.take_due(start), Vec::<Bytes>::new());
+        // Only one: the camera's own cap.
+        waiting.set_widths([(1, 640), (2, 0), (3, 0)]);
+        assert_eq!(waiting.interval(), Duration::from_secs(1) / 30);
+        // A camera it doesn't name is taken as drawn.
+        waiting.set_widths([(1, 640)]);
+        assert!(waiting.shows(3));
+        assert_eq!(waiting.interval(), Duration::from_secs(1) / 10);
     }
 }

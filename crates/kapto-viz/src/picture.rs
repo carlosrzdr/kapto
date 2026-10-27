@@ -92,8 +92,8 @@ impl fmt::Display for Unshown {
     }
 }
 
-/// The narrowest a picture is made for a page, in pixels: one a page
-/// doesn't draw is still sent, small.
+/// The narrowest a picture is made for a page, in pixels, however narrow
+/// the panel it is drawn in.
 const MIN_SHOWN: u32 = 160;
 
 /// Takes pictures out of frames, keeping its buffers between frames.

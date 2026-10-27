@@ -141,11 +141,14 @@ again whenever that changes; 0 for a camera it doesn't draw:
 {"widths": {"cameras": [{"stream": 1, "width": 640}, {"stream": 2, "width": 0}]}}
 ```
 
-It isn't answered. The bridge then encodes a raw camera's pictures no
-wider than the widest any page draws it, keeping one pixel in as many
-across and down as still leave that width (never under 160 pixels), and
-whole while a page hasn't said, or for a panel as wide as the picture.
-Each picture's width and height say its size as sent.
+It isn't answered. The bridge then sends the page no pictures of a camera
+it doesn't draw, and shares its `viewer.page_pictures` among those it
+does; a camera it leaves out is taken as drawn, and so is every camera
+until it has said. It encodes a raw camera's pictures no wider than the
+widest any page draws it, keeping one pixel in as many across and down as
+still leave that width (never under 160 pixels), and whole while a page
+hasn't said, or for a panel as wide as the picture. Each picture's width
+and height say its size as sent.
 
 ## Looking back
 

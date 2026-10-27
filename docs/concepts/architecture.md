@@ -431,9 +431,10 @@ each camera's newest frame into one of three slots set aside for it, at
 most `viewer.camera_max_fps` times a second (30 by default) and no more
 often than the bridge last asked for; the batches between only look for a
 frame. The bridge says on the frame socket how often it wants each
-camera's frames: as often as its history keeps them with no page open
-(`viewer.camera_history_fps`), as often as the page wanting most shows
-them otherwise, and again when a page opens or closes; `cap-tap` reads
+camera's frames: as often as its history keeps them with no page drawing
+that camera (`viewer.camera_history_fps`), as often as the page wanting
+most shows it otherwise, and again when a page opens or closes or shows or
+hides a camera; `cap-tap` reads
 that without waiting and hands it to the writer through an atomic per
 camera. With no bridge connected, the cap alone applies. In what is left of each interval between
 its sends of samples, `cap-tap` writes the frames to the viewer's frame
@@ -454,8 +455,9 @@ moment after its panels last changed, rounded up to 128, and the bridge
 keeps one pixel in as many across and down as still leave that width,
 whole until a page says. One the camera's thinned history is due is made
 small from its pixels first. Each page gets at most
-`viewer.page_pictures` pictures a second (60 by default) across its
-cameras, each an even share no more than `viewer.camera_max_fps`: until a
+`viewer.page_pictures` pictures a second (60 by default) across the
+cameras it draws, each an even share no more than `viewer.camera_max_fps`,
+and none of a camera it doesn't (a width of 0): until a
 camera's share allows its next, only its newest waits, so with more
 cameras each is shown less often while the robot's frames, on the same
 connection, aren't held up; pictures held back are counted apart from

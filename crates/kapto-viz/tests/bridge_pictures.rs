@@ -577,6 +577,42 @@ fn capture_is_told_how_often_each_camera_is_wanted_as_pages_open_and_close() {
 }
 
 #[test]
+fn a_camera_a_page_doesnt_draw_is_not_sent_and_leaves_its_share_to_the_others() {
+    let folder = scratch("bridge-pictures-drawn");
+    // Thirty a second for the page: 15 each for two cameras, 30 for one.
+    let share = PageShare {
+        pictures_per_second: 30,
+        camera_max_fps: 30,
+    };
+    let (bridge, settings, mut capture) = bridge_sharing(&folder, share);
+    let history = CameraHistorySettings::default().every;
+    let _ = [capture.wanted(), capture.wanted()];
+    let (mut page, _) = watch(settings.stream_port);
+    assert_eq!(
+        [capture.wanted(), capture.wanted()],
+        [(1, share.interval(2)), (2, share.interval(2))]
+    );
+    // The page draws only the raw camera: the other is wanted only for
+    // the history, and capture asked for the raw one twice as often.
+    page.send(Message::text(
+        r#"{"widths":{"cameras":[{"stream":1,"width":0},{"stream":2,"width":640}]}}"#,
+    ))
+    .unwrap();
+    assert_eq!(
+        [capture.wanted(), capture.wanted()],
+        [(1, history), (2, share.interval(1))]
+    );
+    // Its pictures aren't sent to the page; the drawn camera's are.
+    capture.send(1, &compressed_image(&a_jpeg(1)));
+    capture.send(2, &a_raw_frame(2));
+    assert_eq!(next_picture(&mut page).stream, 2);
+    let stream = bridge.stream_stats();
+    assert_eq!(stream.pictures_sent, 1, "{stream:?}");
+    drop(bridge);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
 fn a_page_connecting_after_every_page_closed_waits_for_a_raw_cameras_next_frame() {
     let folder = scratch("bridge-pictures-stale");
     let (bridge, settings, mut capture) = bridge(&folder);

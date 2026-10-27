@@ -16,7 +16,7 @@
 //! page is told as they come.
 //!
 //! Cameras' pictures go to each page as messages of their own
-//! ([`picture_message`]), each camera's an even share of the page's
+//! ([`picture_message`]), each camera the page draws an even share of its
 //! pictures a second ([`PageShare`]), only its newest waiting meanwhile,
 //! and each camera's newest kept for a page that connects.
 
@@ -271,9 +271,10 @@ struct Shared {
     pictures_dropped: Arc<AtomicU64>,
     pictures_thinned: Arc<AtomicU64>,
     /// How many pictures a second each page is sent, shared among the
-    /// cameras the opening names.
+    /// cameras it draws.
     share: Arc<Mutex<PageShare>>,
-    cameras_named: usize,
+    /// The cameras the opening names, by their stream.
+    camera_streams: Arc<[u16]>,
     /// The pictures kept of each camera, for pages looking back.
     camera_history: Arc<Mutex<CameraHistory>>,
 }
@@ -314,7 +315,7 @@ impl FrameStream {
         let listener = TcpListener::bind(SocketAddr::new(bind, port))?;
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
-        let cameras_named = opening.cameras.len();
+        let camera_streams = Arc::from(opening.cameras.as_slice());
         let opening = serde_json::to_string(opening).map_err(io::Error::other)?;
         let shared = Shared {
             pages: Arc::default(),
@@ -328,7 +329,7 @@ impl FrameStream {
             pictures_dropped: Arc::default(),
             pictures_thinned: Arc::default(),
             share: Arc::default(),
-            cameras_named,
+            camera_streams,
             camera_history: Arc::new(Mutex::new(CameraHistory::new(
                 CameraHistorySettings::default(),
             ))),
@@ -460,7 +461,7 @@ impl Photographer {
         let now = Instant::now();
         for page in lock(&self.shared.pages).iter() {
             match lock(&page.pictures).offer(stream, message.clone(), now) {
-                Offered::Waits => {}
+                Offered::Waits | Offered::Unshown => {}
                 Offered::Thinned => {
                     self.shared.pictures_thinned.fetch_add(1, Ordering::Relaxed);
                 }
@@ -482,27 +483,33 @@ impl Photographer {
             .any(|page| lock(&page.pictures).wants(stream, by))
     }
 
-    /// How wide camera `stream`'s picture needs to be for every page: the
-    /// widest any page draws it at, or `None`, the whole picture, while a
-    /// page hasn't said.
+    /// How wide camera `stream`'s picture needs to be for every page that
+    /// draws it: the widest any of them draws it at, or `None`, the whole
+    /// picture, while one of them hasn't said.
     #[must_use]
     pub fn shown_width(&self, stream: u16) -> Option<u32> {
         lock(&self.shared.pages)
             .iter()
-            .map(|page| lock(&page.pictures).width(stream))
+            .filter_map(|page| {
+                let pictures = lock(&page.pictures);
+                pictures.shows(stream).then(|| pictures.width(stream))
+            })
             .try_fold(0, |widest, width| width.map(|width| widest.max(width)))
     }
 
-    /// The shortest time wanted between two frames of a camera: the
-    /// history's interval with no page open, else the shortest of it and
-    /// each page's share. Capture sends no frame more often, as nothing
-    /// here would use it.
+    /// The shortest time wanted between two frames of camera `stream`: the
+    /// history's interval with no page drawing it, else the shortest of it
+    /// and the share of each page that does. Capture sends no frame more
+    /// often, as nothing here would use it.
     #[must_use]
-    pub fn wanted_interval(&self) -> Duration {
+    pub fn wanted_interval(&self, stream: u16) -> Duration {
         let history = lock(&self.shared.camera_history).settings().every;
         lock(&self.shared.pages)
             .iter()
-            .map(|page| lock(&page.pictures).interval())
+            .filter_map(|page| {
+                let pictures = lock(&page.pictures);
+                pictures.shows(stream).then(|| pictures.interval())
+            })
             .fold(history, Duration::min)
     }
 
@@ -736,8 +743,11 @@ fn serve_page(
         let _ = queue.try_send(latest);
     }
     let (marks_queue, marks) = mpsc::sync_channel(MARKS_QUEUE);
-    let interval = lock(&shared.share).interval(shared.cameras_named);
-    let pictures = Arc::new(Mutex::new(Waiting::new(interval)));
+    let share = *lock(&shared.share);
+    let pictures = Arc::new(Mutex::new(Waiting::new(
+        share,
+        shared.camera_streams.to_vec(),
+    )));
     let (kept, said) = {
         let kept = lock(&shared.marks);
         let cameras = lock(&shared.cameras);
@@ -804,7 +814,8 @@ enum Question {
     /// nanoseconds.
     Picture { id: u32, stream: u16, at: i64 },
     /// How wide, in device pixels, the page draws each camera, 0 for one it
-    /// doesn't: its raw pictures are made no wider. Not answered.
+    /// doesn't: its raw pictures are made no wider, and only those it draws
+    /// share its pictures and are sent. Not answered.
     Widths { cameras: Vec<CameraWidth> },
 }
 
