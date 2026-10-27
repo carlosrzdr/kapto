@@ -275,6 +275,37 @@ async fn a_layout_saved_as_default_is_written_for_the_package_and_given_from_the
     let (_, robot) = call(api.clone(), "GET", "/api/robot", None).await;
     assert_eq!(robot["layout"], body);
 
+    // Saved again over a file someone wrote notes in: the notes stay.
+    let noted = written
+        .replacen(
+            "name = \"Default\"\n",
+            "# Set up for the cell.\nname = \"Default\"\n",
+            1,
+        )
+        .replacen("[[columns]]\n", "[[columns]] # the plots\n", 1);
+    std::fs::write(&file, &noted).unwrap();
+    let (status, body) = call(
+        api.clone(),
+        "PUT",
+        "/api/layouts/default",
+        Some((
+            "application/json",
+            &SAVED.replace("\"height\": 3", "\"height\": 2"),
+        )),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let rewritten = std::fs::read_to_string(&file).unwrap();
+    assert!(
+        rewritten.starts_with("# Set up for the cell.\n"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("[[columns]] # the plots\n"),
+        "{rewritten}"
+    );
+    assert!(rewritten.contains("height = 2"), "{rewritten}");
+
     // Read again when serve starts: it comes before the package's own.
     let again = arranged(&folder, Some("arm7"));
     assert_eq!(again.layouts.current().unwrap().source, "default");
@@ -594,7 +625,8 @@ async fn hand_edited_layouts_are_listed_as_written_saved_over_and_deleted() {
         "{list}"
     );
 
-    // Saved over, it keeps its name; the view isn't arranged by it.
+    // Saved over, it keeps its name and what was written by hand around
+    // it; the view isn't arranged by it.
     let (status, body) = call(
         api.clone(),
         "PUT",
@@ -608,7 +640,7 @@ async fn hand_edited_layouts_are_listed_as_written_saved_over_and_deleted() {
     );
     let written = std::fs::read_to_string(layouts.join("Night.toml")).unwrap();
     assert!(
-        written.starts_with("name = \"Night (by hand)\"\n"),
+        written.starts_with("# kept for the night shift\nname = \"Night (by hand)\"\n"),
         "{written}"
     );
     assert_eq!(api.layouts.current().unwrap().source, "made");

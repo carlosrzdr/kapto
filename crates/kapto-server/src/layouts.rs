@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use kapto_config::{
     ConfigFile, DEFAULT_NAMED_LAYOUT, Layout, check_layout_name, layout_file_stem,
-    package_layouts_folder, parse_layout, parse_named_layout, renamed_layout,
+    package_layouts_folder, parse_layout, parse_named_layout, renamed_layout, rewritten_layout,
 };
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_robot::{Declared, made_layout};
@@ -334,7 +334,13 @@ impl Arranged {
             name: Some(name.to_owned()),
             ..input.to_layout(&file)?
         };
-        write(&file, &layout.to_toml()).map_err(|error| vec![error])?;
+        // Written over, the file keeps what was written around the values:
+        // comments, spacing, and each column's and panel's notes.
+        let text = std::fs::read_to_string(&file)
+            .ok()
+            .and_then(|text| rewritten_layout(&text, &layout))
+            .unwrap_or_else(|| layout.to_toml());
+        write(&file, &text).map_err(|error| vec![error])?;
         Ok(self.keep(id.to_owned(), name.to_owned(), &layout))
     }
 }

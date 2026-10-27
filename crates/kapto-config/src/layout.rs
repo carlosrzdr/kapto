@@ -21,7 +21,7 @@ use std::fmt::{self, Write as _};
 use std::str::FromStr;
 
 use kapto_core::{ErrorCode, KaptoError, Role};
-use toml_edit::{Document, InlineTable, TableLike};
+use toml_edit::{Document, DocumentMut, InlineTable, Item, TableLike};
 
 use crate::file::ConfigFile;
 use crate::located::{at_key, syntax_error};
@@ -122,6 +122,64 @@ pub fn renamed_layout(text: &str, name: &str) -> Option<String> {
     let mut renamed = text.to_owned();
     renamed.replace_range(span, &quoted(name));
     Some(renamed)
+}
+
+/// `text`, a layout's file, rewritten to say `layout`, keeping what was
+/// written around the values it changes: comments, spacing, and each
+/// column's and panel's comments where it is still there. `None` if `text`
+/// isn't TOML of a layout's shape, to be written afresh.
+#[must_use]
+pub fn rewritten_layout(text: &str, layout: &Layout) -> Option<String> {
+    let mut document: DocumentMut = text.parse().ok()?;
+    let fresh: DocumentMut = layout.to_toml().parse().ok()?;
+    match (document.get_mut("name"), fresh.get("name")) {
+        (Some(old), Some(new)) => keep_decor(old.as_value_mut()?, new.as_value()?),
+        (None, Some(new)) => {
+            document.insert("name", new.clone());
+        }
+        (Some(_), None) => {
+            document.remove("name");
+        }
+        (None, None) => {}
+    }
+    let new_columns = fresh.get("columns")?.as_array_of_tables()?;
+    let old_columns = document.get_mut("columns")?.as_array_of_tables_mut()?;
+    for (index, new_column) in new_columns.iter().enumerate() {
+        let Some(old_column) = old_columns.get_mut(index) else {
+            old_columns.push(new_column.clone());
+            continue;
+        };
+        for key in ["width", "panels"] {
+            let new = new_column.get(key)?.as_value()?;
+            match old_column.get_mut(key).and_then(Item::as_value_mut) {
+                Some(old) => keep_decor(old, new),
+                None => {
+                    old_column.insert(key, Item::Value(new.clone()));
+                }
+            }
+        }
+    }
+    while old_columns.len() > new_columns.len() {
+        old_columns.remove(old_columns.len() - 1);
+    }
+    Some(document.to_string())
+}
+
+/// Puts `new` in `old`'s place, with what was written around `old`; an
+/// array's items keep theirs one by one, as far as there are as many.
+fn keep_decor(old: &mut toml_edit::Value, new: &toml_edit::Value) {
+    let mut replaced = new.clone();
+    *replaced.decor_mut() = old.decor().clone();
+    if let (toml_edit::Value::Array(old), toml_edit::Value::Array(new)) = (&*old, &mut replaced) {
+        for (index, item) in new.iter_mut().enumerate() {
+            if let Some(was) = old.get(index) {
+                *item.decor_mut() = was.decor().clone();
+            }
+        }
+        new.set_trailing(old.trailing().clone());
+        new.set_trailing_comma(old.trailing_comma());
+    }
+    *old = replaced;
 }
 
 /// `text` as a TOML basic string.
@@ -1057,6 +1115,46 @@ panels = [
             format!("# kept\nname = \"Arm \\\"two\\\"\" # the old one\n{LAYOUT_EXAMPLE}")
         );
         assert_eq!(renamed_layout(LAYOUT_EXAMPLE, "Arm"), None);
+    }
+
+    #[test]
+    fn a_layout_written_over_keeps_its_comments_where_what_they_note_is_still_there() {
+        let text = "# The cell's view.\nname = \"Arm\" # as the operator calls it\n\n\
+                    # Left: the robot.\n[[columns]]\nwidth = 2 # wide\npanels = [\n  \
+                    # from the front\n  { kind = \"robot\", height = 1 },\n  \
+                    { kind = \"events\", height = 1 },\n  # nothing after\n]\n\n\
+                    # Right: going away.\n[[columns]]\nwidth = 1\npanels = [{ kind = \"health\", height = 1 }]\n";
+        let old = parse_named_layout(&file(text)).unwrap();
+        // One column now, three wide, its first panel taller.
+        let mut changed = old.clone();
+        changed.columns.truncate(1);
+        changed.columns[0].width = 3;
+        changed.columns[0].panels[0].height = 2;
+        let written = rewritten_layout(text, &changed).unwrap();
+        for kept in [
+            "# The cell's view.",
+            "# as the operator calls it",
+            "# Left: the robot.",
+            "width = 3 # wide",
+            "# from the front",
+            "# nothing after",
+        ] {
+            assert!(written.contains(kept), "{kept}: {written}");
+        }
+        assert!(!written.contains("Right"), "{written}");
+        assert_eq!(parse_named_layout(&file(&written)).unwrap(), changed);
+
+        // A column more, and a name changed: written as a fresh one would be.
+        let mut grown = changed.clone();
+        grown.name = Some("Cell".to_owned());
+        grown.columns.push(old.columns[1].clone());
+        let written = rewritten_layout(text, &grown).unwrap();
+        assert!(
+            written.contains("name = \"Cell\" # as the operator calls it"),
+            "{written}"
+        );
+        assert_eq!(parse_named_layout(&file(&written)).unwrap(), grown);
+        assert_eq!(rewritten_layout("not = [toml", &grown), None);
     }
 
     #[test]

@@ -102,7 +102,7 @@ socket2 = "0.6"
 # kapto-server's tokio-tungstenite), or both versions are built.
 tungstenite = "0.29"
 tokio = { version = "1.53", features = ["rt-multi-thread", "net", "time"] }
-toml_edit = { version = "0.25", default-features = false, features = ["parse"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 tower = { version = "0.5", features = ["util"] }
 # Spans and their subscriber, only in `profiling` builds.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
