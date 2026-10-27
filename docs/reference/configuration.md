@@ -343,6 +343,66 @@ How each recording's chunks are compressed: `lz4`, fast; `zstd`, smaller for mor
 | Environment variable | `KAPTO_CAPTURE_COMPRESSION` |
 | Flag | `--capture-compression` |
 
+## `capture.compression_level`
+
+How hard `capture.compression` compresses: higher is smaller for more CPU on the writer thread. 0 is the compressor's own default; `zstd` takes 1 to 22, `lz4` 1 to 12 (above that is 12).
+
+| | |
+|---|---|
+| Section and name | `[capture]` `compression_level` |
+| Accepts | a whole number from 0 (the compressor's own default) to 22 |
+| Default | `0` |
+| Environment variable | `KAPTO_CAPTURE_COMPRESSION_LEVEL` |
+| Flag | `--capture-compression-level` |
+
+## `capture.chunk_size`
+
+How many MiB of messages, before compression, a recording's chunk holds before the next starts. A reader seeks chunk by chunk, and a crash loses at most the chunk being written and what came since the last sync (`capture.sync_interval`). A camera's frame larger than this takes a chunk of its own.
+
+| | |
+|---|---|
+| Section and name | `[capture]` `chunk_size` |
+| Accepts | a whole number of MiB from 1 to 1048576 |
+| Default | `1` |
+| Environment variable | `KAPTO_CAPTURE_CHUNK_SIZE` |
+| Flag | `--capture-chunk-size` |
+
+## `capture.sync_interval`
+
+How often, in seconds, the recording being written is put on disk. A power cut loses at most about this much of it; putting it on disk more often costs the writer more waits on the disk.
+
+| | |
+|---|---|
+| Section and name | `[capture]` `sync_interval` |
+| Accepts | a number of seconds above 0 and at most 3600, such as 1.5 |
+| Default | `0.5` |
+| Environment variable | `KAPTO_CAPTURE_SYNC_INTERVAL` |
+| Flag | `--capture-sync-interval` |
+
+## `capture.writer_stall`
+
+The longest, in seconds, the writer thread may fall behind (a slow disk, a sync) without a message being dropped: each input's buffers are sized for this long at its rate when the capture process starts. Longer takes more memory, which capture says when it starts.
+
+| | |
+|---|---|
+| Section and name | `[capture]` `writer_stall` |
+| Accepts | a number of seconds above 0 and at most 3600, such as 1.5 |
+| Default | `2` |
+| Environment variable | `KAPTO_CAPTURE_WRITER_STALL` |
+| Flag | `--capture-writer-stall` |
+
+## `capture.batch_messages`
+
+How many messages of a stream smaller than a UDP datagram a receiver gathers into one batch before handing it to the writer. Larger batches cost the writer less per message and take more memory; a large stream, such as a camera, batches as many as arrive in a receiver's wait instead.
+
+| | |
+|---|---|
+| Section and name | `[capture]` `batch_messages` |
+| Accepts | a whole number from 1 to 100 |
+| Default | `64` |
+| Environment variable | `KAPTO_CAPTURE_BATCH_MESSAGES` |
+| Flag | `--capture-batch-messages` |
+
 ## `capture.attach_meshes`
 
 Whether each recording also carries the robot package's meshes, and the textures and buffers they load. Every other file of the package is always attached; meshes are left out by default because a real robot's can take tens of megabytes per episode, and each one left out is named in the recording with its SHA-256. With `true`, the recording alone can draw the robot.

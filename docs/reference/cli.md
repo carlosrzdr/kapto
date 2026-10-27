@@ -35,6 +35,11 @@
 | `--capture-attach-meshes <BOOL>` | Whether recordings also carry the robot package's meshes (`capture.attach_meshes`) |
 | `--bin-keep-days <DAYS>` | Days an episode deleted by hand stays in the bin (`bin.keep_days`) |
 | `--capture-compression <COMPRESSION>` | How recordings are compressed: lz4, zstd or none (`capture.compression`) |
+| `--capture-compression-level <LEVEL>` | The compressor's level, 0 for its own default (`capture.compression_level`) |
+| `--capture-chunk-size <MIB>` | MiB of messages a recording's chunk holds (`capture.chunk_size`) |
+| `--capture-sync-interval <SECONDS>` | Seconds between putting the recording on disk (`capture.sync_interval`) |
+| `--capture-writer-stall <SECONDS>` | Seconds the writer may fall behind without a message dropped (`capture.writer_stall`) |
+| `--capture-batch-messages <COUNT>` | Small messages a receiver gathers into one batch (`capture.batch_messages`) |
 | `--supervisor-restart-delay <SECONDS>` | Seconds before a process that exited is started again (`supervisor.restart_delay`) |
 | `--supervisor-restart-max-delay <SECONDS>` | The longest wait before a process is started again (`supervisor.restart_max_delay`) |
 | `--supervisor-stable-after <SECONDS>` | Seconds a process must run for its exit to count as a new failure (`supervisor.stable_after`) |

@@ -290,6 +290,11 @@ capture.preflight_window          5                                        defau
 capture.preflight_disk_time       600                                      default
 capture.preflight                 refuse                                   default
 capture.compression               lz4                                      default
+capture.compression_level         0                                        default
+capture.chunk_size                1                                        default
+capture.sync_interval             0.5                                      default
+capture.writer_stall              2                                        default
+capture.batch_messages            64                                       default
 capture.attach_meshes             false                                    default
 bin.keep_days                     7                                        default
 supervisor.restart_delay          1                                        default

@@ -730,9 +730,8 @@ fn a_stream_kapto_record_cannot_receive_is_reported_before_recording() {
     );
 }
 
-/// The compression of each chunk of a second of one stream recorded with
-/// `args`.
-fn chunk_compressions(name: &str, args: &[&str]) -> Vec<String> {
+/// The recording of a second of one stream recorded with `args`.
+fn one_second_recorded(name: &str, args: &[&str]) -> Vec<u8> {
     let dir = TempDir::new(name);
     let port = free_ports(1);
     let streams = streams_file(&dir.0, port, 1, 1_000, Transport::Udp);
@@ -757,13 +756,73 @@ fn chunk_compressions(name: &str, args: &[&str]) -> Vec<String> {
         .find(|path| !path.ends_with(".recording"))
         .unwrap();
     let episode = Episode::read(&episode_dir).unwrap();
-    let bytes = std::fs::read(episode_dir.join(&episode.recording)).unwrap();
+    std::fs::read(episode_dir.join(&episode.recording)).unwrap()
+}
+
+/// The compression of each chunk of a second of one stream recorded with
+/// `args`.
+fn chunk_compressions(name: &str, args: &[&str]) -> Vec<String> {
+    let bytes = one_second_recorded(name, args);
     let summary = mcap::Summary::read(&bytes).unwrap().unwrap();
     summary
         .chunk_indexes
         .iter()
         .map(|chunk| chunk.compression.clone())
         .collect()
+}
+
+/// The recording's record of the settings it was recorded with.
+fn capture_settings(bytes: &[u8]) -> std::collections::BTreeMap<String, String> {
+    let summary = mcap::Summary::read(bytes).unwrap().unwrap();
+    summary
+        .metadata_indexes
+        .iter()
+        .map(|index| mcap::read::metadata(bytes, index).unwrap())
+        .find(|record| record.name == kapto_store::records::CAPTURE_RECORD)
+        .unwrap()
+        .metadata
+}
+
+#[test]
+fn how_a_recording_is_written_and_buffered_follows_the_capture_settings() {
+    let defaults = capture_settings(&one_second_recorded("record-written-defaults", &[]));
+    let set = capture_settings(&one_second_recorded(
+        "record-written-set",
+        &[
+            "--capture-compression-level",
+            "5",
+            "--capture-chunk-size",
+            "2",
+            "--capture-sync-interval",
+            "0.25",
+            "--capture-writer-stall",
+            "4",
+            "--capture-batch-messages",
+            "16",
+        ],
+    ));
+    let of = |settings: &std::collections::BTreeMap<String, String>, name: &str| {
+        settings
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| panic!("{name}: {settings:?}"))
+    };
+    for (name, default, given) in [
+        ("writer.compression_level", "0", "5"),
+        ("writer.chunk_bytes", "1048576", "2097152"),
+        ("writer.sync_interval_ns", "500000000", "250000000"),
+        ("buffers.cap-rx-udp-0.batch_capacity", "64", "16"),
+    ] {
+        assert_eq!(of(&defaults, name), default, "{name}");
+        assert_eq!(of(&set, name), given, "{name}");
+    }
+    // Each input's ring is sized for the writer falling behind longer.
+    let batches = |settings| {
+        of(settings, "buffers.cap-rx-udp-0.batches")
+            .parse::<u64>()
+            .unwrap()
+    };
+    assert!(batches(&set) > batches(&defaults), "{set:?}");
 }
 
 #[test]

@@ -14,8 +14,10 @@ lost or altered on the way to disk, it can't be recovered.
 
 - Each episode is recorded as an **MCAP** file (or a series of rotated
   segments *(planned)*), with one channel per stream and the schema of each channel
-  embedded in the file. Data is written in chunks, compressed with a fast
-  compressor (lz4, or zstd at a low level).
+  embedded in the file. Data is written in chunks (`capture.chunk_size`,
+  1 MiB by default), compressed with a fast compressor (lz4, or zstd at a
+  low level; `capture.compression` and `capture.compression_level`), and
+  put on disk every `capture.sync_interval` (half a second by default).
 - **Payloads are stored exactly as received.** Nothing is transcoded or
   re-encoded while recording.
   - Payloads in self-describing encodings get the matching MCAP schema

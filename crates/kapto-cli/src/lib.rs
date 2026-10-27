@@ -185,6 +185,21 @@ struct SettingFlags {
     /// How recordings are compressed: lz4, zstd or none (`capture.compression`).
     #[arg(long, global = true, value_name = "COMPRESSION")]
     capture_compression: Option<String>,
+    /// The compressor's level, 0 for its own default (`capture.compression_level`).
+    #[arg(long, global = true, value_name = "LEVEL")]
+    capture_compression_level: Option<String>,
+    /// MiB of messages a recording's chunk holds (`capture.chunk_size`).
+    #[arg(long, global = true, value_name = "MIB")]
+    capture_chunk_size: Option<String>,
+    /// Seconds between putting the recording on disk (`capture.sync_interval`).
+    #[arg(long, global = true, value_name = "SECONDS")]
+    capture_sync_interval: Option<String>,
+    /// Seconds the writer may fall behind without a message dropped (`capture.writer_stall`).
+    #[arg(long, global = true, value_name = "SECONDS")]
+    capture_writer_stall: Option<String>,
+    /// Small messages a receiver gathers into one batch (`capture.batch_messages`).
+    #[arg(long, global = true, value_name = "COUNT")]
+    capture_batch_messages: Option<String>,
     /// Seconds before a process that exited is started again (`supervisor.restart_delay`).
     #[arg(
         long = "supervisor-restart-delay",
@@ -321,6 +336,11 @@ pub const SETTING_FLAGS: &[(&str, &str)] = &[
     ("capture.attach_meshes", "--capture-attach-meshes"),
     ("bin.keep_days", "--bin-keep-days"),
     ("capture.compression", "--capture-compression"),
+    ("capture.compression_level", "--capture-compression-level"),
+    ("capture.chunk_size", "--capture-chunk-size"),
+    ("capture.sync_interval", "--capture-sync-interval"),
+    ("capture.writer_stall", "--capture-writer-stall"),
+    ("capture.batch_messages", "--capture-batch-messages"),
     ("supervisor.restart_delay", "--supervisor-restart-delay"),
     (
         "supervisor.restart_max_delay",
@@ -412,6 +432,11 @@ impl SettingFlags {
             &self.attach_meshes,
             &self.bin_keep_days,
             &self.capture_compression,
+            &self.capture_compression_level,
+            &self.capture_chunk_size,
+            &self.capture_sync_interval,
+            &self.capture_writer_stall,
+            &self.capture_batch_messages,
             &self.restart_delay,
             &self.restart_max_delay,
             &self.restart_stable_after,
@@ -828,6 +853,11 @@ mod tests {
             attach_meshes: Some("capture-attach-meshes".into()),
             bin_keep_days: Some("bin-keep-days".into()),
             capture_compression: Some("capture-compression".into()),
+            capture_compression_level: Some("capture-compression-level".into()),
+            capture_chunk_size: Some("capture-chunk-size".into()),
+            capture_sync_interval: Some("capture-sync-interval".into()),
+            capture_writer_stall: Some("capture-writer-stall".into()),
+            capture_batch_messages: Some("capture-batch-messages".into()),
             restart_delay: Some("supervisor-restart-delay".into()),
             restart_max_delay: Some("supervisor-restart-max-delay".into()),
             restart_stable_after: Some("supervisor-stable-after".into()),
@@ -920,6 +950,11 @@ mod tests {
             attach_meshes: Some(String::new()),
             bin_keep_days: Some(String::new()),
             capture_compression: Some(String::new()),
+            capture_compression_level: Some(String::new()),
+            capture_chunk_size: Some(String::new()),
+            capture_sync_interval: Some(String::new()),
+            capture_writer_stall: Some(String::new()),
+            capture_batch_messages: Some(String::new()),
             restart_delay: Some(String::new()),
             restart_max_delay: Some(String::new()),
             restart_stable_after: Some(String::new()),

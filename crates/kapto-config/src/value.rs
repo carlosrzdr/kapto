@@ -48,6 +48,8 @@ pub enum ValueType {
     Verification,
     /// A bandwidth in MiB/s, 0–100000; 0 for no cap.
     Bandwidth,
+    /// A compressor's level, 0–22; 0 for its own default.
+    Level,
 }
 
 impl ValueType {
@@ -73,6 +75,7 @@ impl ValueType {
             Self::DeleteLocal => "one of \"never\", \"when_disk_low\", \"after_upload\"",
             Self::Verification => "one of \"server_checksum\", \"read_back\", \"size_only\"",
             Self::Bandwidth => "a whole number of MiB/s from 0 (no cap) to 100000",
+            Self::Level => "a whole number from 0 (the compressor's own default) to 22",
         }
     }
 
@@ -93,6 +96,7 @@ impl ValueType {
             | Self::PreflightFailures
             | Self::Compression
             | Self::Count
+            | Self::Level
             | Self::Switch
             | Self::UploadWhen
             | Self::DeleteLocal
@@ -119,6 +123,7 @@ impl ValueType {
             Self::DeleteLocal => text.parse().ok().map(Value::DeleteLocal),
             Self::Verification => text.parse().ok().map(Value::Verification),
             Self::Bandwidth => text.parse().ok().and_then(bandwidth),
+            Self::Level => text.parse().ok().and_then(level),
         }
     }
 
@@ -153,6 +158,9 @@ impl ValueType {
             Self::Bandwidth => value
                 .as_integer()
                 .and_then(|number| u32::try_from(number).ok().and_then(bandwidth)),
+            Self::Level => value
+                .as_integer()
+                .and_then(|number| u32::try_from(number).ok().and_then(level)),
             Self::IpAddress
             | Self::Path
             | Self::PreflightFailures
@@ -190,6 +198,10 @@ fn pixels(number: u32) -> Option<Value> {
 
 fn bandwidth(number: u32) -> Option<Value> {
     (number <= 100_000).then_some(Value::Bandwidth(number))
+}
+
+fn level(number: u32) -> Option<Value> {
+    (number <= 22).then_some(Value::Level(number))
 }
 
 fn days(number: u32) -> Option<Value> {
@@ -242,6 +254,8 @@ pub enum Value {
     Verification(Verification),
     /// A bandwidth in MiB/s; 0 for no cap.
     Bandwidth(u32),
+    /// A compressor's level; 0 for its own default.
+    Level(u32),
 }
 
 impl fmt::Display for Value {
@@ -253,7 +267,7 @@ impl fmt::Display for Value {
             Self::PreflightFailures(failures) => write!(f, "{failures}"),
             Self::Compression(compression) => write!(f, "{compression}"),
             Self::Seconds(time) => write!(f, "{}", time.as_secs_f64()),
-            Self::Hertz(rate) | Self::Bandwidth(rate) => write!(f, "{rate}"),
+            Self::Hertz(rate) | Self::Bandwidth(rate) | Self::Level(rate) => write!(f, "{rate}"),
             Self::Mebibytes(size) => write!(f, "{size}"),
             Self::Count(count) | Self::Pixels(count) => write!(f, "{count}"),
             Self::Days(days) => write!(f, "{days}"),

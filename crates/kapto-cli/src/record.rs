@@ -42,9 +42,10 @@ use crate::viewer_tap;
 /// How a recording session sizes its buffers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RecordSettings {
-    /// How long the writer may stall before messages are dropped.
+    /// How long the writer may stall before messages are dropped
+    /// (`capture.writer_stall`).
     pub(crate) max_writer_stall: Duration,
-    /// Messages per batch.
+    /// Messages per batch of small messages (`capture.batch_messages`).
     pub(crate) batch_capacity: usize,
     /// The slot size for streams that don't declare `max_message_bytes`: a
     /// full Ethernet frame's UDP payload.
@@ -62,6 +63,8 @@ impl RecordSettings {
     pub(crate) fn of(deployment: &kapto_config::DeploymentConfig) -> Self {
         let mib = usize::try_from(deployment.pre_roll_max.value).unwrap_or(usize::MAX);
         Self {
+            max_writer_stall: deployment.writer_stall.value,
+            batch_capacity: usize::try_from(deployment.batch_messages.value).unwrap_or(64),
             pre_roll_max_bytes: mib.saturating_mul(1 << 20),
             // Pre-flight's disk test may outlast its window by a little.
             start_wait: deployment.preflight_window.value + Duration::from_secs(1),

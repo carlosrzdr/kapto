@@ -7,7 +7,9 @@ room for a fixed number of messages, each in a slot of the same size, the
 largest message the batch's streams declare (`max_message_bytes`, 1,472
 bytes by default, a full Ethernet frame's UDP payload). A receiver fills one batch at a time and hands it to the writer
 through a ring of such batches, sized when capture starts for the longest
-the writer may stall at the receiver's rate. Nothing on that path
+the writer may stall at the receiver's rate (`capture.writer_stall`, 2 s
+by default; a batch of small messages holds `capture.batch_messages`, 64
+by default). Nothing on that path
 allocates, locks or logs per message. Each input has one receiver and one
 ring: every UDP stream shares the UDP one, each TCP stream has its own,
 and every ROS 2 topic shares the ROS 2 one.

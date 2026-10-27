@@ -684,7 +684,8 @@ impl DiskTold {
 
 /// When the data directory's disk is low and too full to record on, from
 /// the settings.
-/// How recordings are written: `capture.compression` over the writer's
+/// How recordings are written: `capture.compression`, its level, the
+/// chunk size and how often the file is put on disk, over the writer's
 /// defaults.
 pub(crate) fn writer_config(deployment: &DeploymentConfig) -> WriterConfig {
     WriterConfig {
@@ -693,6 +694,9 @@ pub(crate) fn writer_config(deployment: &DeploymentConfig) -> WriterConfig {
             kapto_config::Compression::Zstd => Compression::Zstd,
             kapto_config::Compression::None => Compression::None,
         },
+        compression_level: deployment.compression_level.value,
+        chunk_bytes: deployment.chunk_size_mib.value.saturating_mul(1 << 20),
+        sync_interval: deployment.sync_interval.value,
         ..WriterConfig::default()
     }
 }

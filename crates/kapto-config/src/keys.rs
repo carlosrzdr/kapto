@@ -227,6 +227,36 @@ pub const DEPLOYMENT_KEYS: &[Key] = &[
         default: DefaultValue::Fixed("lz4"),
     },
     Key {
+        path: "capture.compression_level",
+        value_type: ValueType::Level,
+        help: "How hard `capture.compression` compresses: higher is smaller for more CPU on the writer thread. 0 is the compressor's own default; `zstd` takes 1 to 22, `lz4` 1 to 12 (above that is 12).",
+        default: DefaultValue::Fixed("0"),
+    },
+    Key {
+        path: "capture.chunk_size",
+        value_type: ValueType::Mebibytes,
+        help: "How many MiB of messages, before compression, a recording's chunk holds before the next starts. A reader seeks chunk by chunk, and a crash loses at most the chunk being written and what came since the last sync (`capture.sync_interval`). A camera's frame larger than this takes a chunk of its own.",
+        default: DefaultValue::Fixed("1"),
+    },
+    Key {
+        path: "capture.sync_interval",
+        value_type: ValueType::Seconds,
+        help: "How often, in seconds, the recording being written is put on disk. A power cut loses at most about this much of it; putting it on disk more often costs the writer more waits on the disk.",
+        default: DefaultValue::Fixed("0.5"),
+    },
+    Key {
+        path: "capture.writer_stall",
+        value_type: ValueType::Seconds,
+        help: "The longest, in seconds, the writer thread may fall behind (a slow disk, a sync) without a message being dropped: each input's buffers are sized for this long at its rate when the capture process starts. Longer takes more memory, which capture says when it starts.",
+        default: DefaultValue::Fixed("2"),
+    },
+    Key {
+        path: "capture.batch_messages",
+        value_type: ValueType::Count,
+        help: "How many messages of a stream smaller than a UDP datagram a receiver gathers into one batch before handing it to the writer. Larger batches cost the writer less per message and take more memory; a large stream, such as a camera, batches as many as arrive in a receiver's wait instead.",
+        default: DefaultValue::Fixed("64"),
+    },
+    Key {
         path: "capture.attach_meshes",
         value_type: ValueType::Switch,
         help: "Whether each recording also carries the robot package's meshes, and the textures and buffers they load. Every other file of the package is always attached; meshes are left out by default because a real robot's can take tens of megabytes per episode, and each one left out is named in the recording with its SHA-256. With `true`, the recording alone can draw the robot.",

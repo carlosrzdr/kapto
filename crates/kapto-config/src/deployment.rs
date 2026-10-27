@@ -117,6 +117,16 @@ pub struct DeploymentConfig {
     pub bin_keep_days: Effective<u32>,
     /// How each recording's chunks are compressed.
     pub compression: Effective<Compression>,
+    /// The compressor's level; 0 for its own default.
+    pub compression_level: Effective<u32>,
+    /// How many MiB of messages a recording's chunk holds.
+    pub chunk_size_mib: Effective<u64>,
+    /// How often the recording being written is put on disk.
+    pub sync_interval: Effective<Duration>,
+    /// The longest the writer may fall behind without a message dropped.
+    pub writer_stall: Effective<Duration>,
+    /// How many small messages a receiver gathers into one batch.
+    pub batch_messages: Effective<u32>,
     /// The wait before a process that exited is started again.
     pub restart_delay: Effective<Duration>,
     /// The longest wait before a process is started again.
@@ -236,6 +246,18 @@ impl DeploymentConfig {
                 Value::Compression(compression) => Some(compression),
                 _ => None,
             })?,
+            compression_level: take(
+                &mut values,
+                "capture.compression_level",
+                |value| match value {
+                    Value::Level(level) => Some(level),
+                    _ => None,
+                },
+            )?,
+            chunk_size_mib: take(&mut values, "capture.chunk_size", mebibytes)?,
+            sync_interval: take(&mut values, "capture.sync_interval", seconds)?,
+            writer_stall: take(&mut values, "capture.writer_stall", seconds)?,
+            batch_messages: take(&mut values, "capture.batch_messages", count)?,
             attach_meshes: take(&mut values, "capture.attach_meshes", switch)?,
             bin_keep_days: take(&mut values, "bin.keep_days", days)?,
             restart_delay: take(&mut values, "supervisor.restart_delay", seconds)?,
@@ -295,6 +317,11 @@ impl DeploymentConfig {
                     "capture.attach_meshes" => text(&self.attach_meshes),
                     "bin.keep_days" => text(&self.bin_keep_days),
                     "capture.compression" => text(&self.compression),
+                    "capture.compression_level" => text(&self.compression_level),
+                    "capture.chunk_size" => text(&self.chunk_size_mib),
+                    "capture.sync_interval" => seconds_text(&self.sync_interval),
+                    "capture.writer_stall" => seconds_text(&self.writer_stall),
+                    "capture.batch_messages" => text(&self.batch_messages),
                     "supervisor.restart_delay" => seconds_text(&self.restart_delay),
                     "supervisor.restart_max_delay" => seconds_text(&self.restart_max_delay),
                     "supervisor.stable_after" => seconds_text(&self.stable_after),
@@ -1048,6 +1075,46 @@ frame_socket = \"/run/kapto/frames.sock\"\n",
         let errors =
             resolve(None, &env(&[("KAPTO_CAPTURE_COMPRESSION", "gzip")]), &[]).unwrap_err();
         assert_eq!(codes(&errors), [ErrorCode::ConfigInvalidEnvVar]);
+    }
+
+    #[test]
+    fn how_recordings_are_written_and_buffered_comes_from_defaults_file_env_then_flag() {
+        let config = resolve(None, &env(&[]), &[]).unwrap();
+        assert_eq!(
+            (
+                config.compression_level.value,
+                config.chunk_size_mib.value,
+                config.sync_interval.value,
+                config.writer_stall.value,
+                config.batch_messages.value,
+            ),
+            (0, 1, Duration::from_millis(500), Duration::from_secs(2), 64)
+        );
+        assert_eq!(config.writer_stall.source, Source::Default);
+        let written = file(
+            "[capture]\ncompression_level = 3\nchunk_size = 4\nsync_interval = 0.25\n\
+             writer_stall = 5\nbatch_messages = 32\n",
+        );
+        let vars = env(&[
+            ("KAPTO_CAPTURE_SYNC_INTERVAL", "1"),
+            ("KAPTO_CAPTURE_WRITER_STALL", "3"),
+        ]);
+        let flags = [cli("capture.writer_stall", "4", "--capture-writer-stall")];
+        let config = resolve(Some(&written), &vars, &flags).unwrap();
+        assert_eq!(config.compression_level.value, 3);
+        assert_eq!(config.chunk_size_mib.value, 4);
+        assert_eq!(config.batch_messages.value, 32);
+        assert_eq!(config.sync_interval.value, Duration::from_secs(1));
+        assert_eq!(config.writer_stall.value, Duration::from_secs(4));
+        for wrong in [
+            "[capture]\ncompression_level = 23\n",
+            "[capture]\nchunk_size = 0\n",
+            "[capture]\nsync_interval = 0\n",
+            "[capture]\nbatch_messages = 0\n",
+        ] {
+            let errors = resolve(Some(&file(wrong)), &env(&[]), &[]).unwrap_err();
+            assert_eq!(codes(&errors), [ErrorCode::ConfigInvalidValue], "{wrong}");
+        }
     }
 
     #[test]
