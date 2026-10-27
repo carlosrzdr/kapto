@@ -101,10 +101,28 @@ const MIN_SHOWN: u32 = 160;
 pub struct Pictures {
     /// The newest raw picture encoded as JPEG.
     jpeg: Vec<u8>,
-    /// The newest raw picture's rows without their padding.
+    /// The newest raw picture's pixels kept, without the rows' padding.
     rows: Vec<u8>,
-    /// The newest raw picture made smaller, pixels left out.
-    scaled: Vec<u8>,
+    /// What `jpeg` was made from, if the last frame asked about was a raw
+    /// picture shown.
+    encoded: Option<Encoded>,
+}
+
+/// What a raw picture was encoded from.
+#[derive(Clone, Copy, Debug)]
+struct Encoded {
+    /// The frame's width in pixels.
+    width: u32,
+    /// One pixel kept in this many, across and down.
+    every: u32,
+    /// The picture's width and height, as encoded.
+    size: (u32, u32),
+}
+
+/// One pixel kept in how many, across and down, so a picture `width`
+/// pixels wide is no wider than `max_width`.
+fn every_within(width: u32, max_width: u32) -> u32 {
+    width.div_ceil(max_width.max(1)).max(1)
 }
 
 impl Pictures {
@@ -136,6 +154,7 @@ impl Pictures {
         frame_bytes: &'a [u8],
         shown_width: Option<u32>,
     ) -> Result<Picture<'a>, Unshown> {
+        self.encoded = None;
         match frame(kind, frame_bytes)? {
             Frame::Compressed { format, data } => Ok(Picture {
                 format,
@@ -171,6 +190,7 @@ impl Pictures {
         frame_bytes: &'a [u8],
         max_width: u32,
     ) -> Result<Option<Picture<'a>>, Unshown> {
+        self.encoded = None;
         match frame(kind, frame_bytes)? {
             Frame::Compressed { .. } => Ok(None),
             Frame::Raw {
@@ -181,11 +201,25 @@ impl Pictures {
                 encoding,
                 big_endian,
             } => {
-                let every = width.div_ceil(max_width.max(1)).max(1);
+                let every = every_within(width, max_width);
                 self.encode(data, (width, height, step), (encoding, big_endian), every)
                     .map(Some)
             }
         }
+    }
+
+    /// The raw picture last shown, if it is the one [`Pictures::small`]
+    /// would make of the same frame for `max_width`, so it needn't be
+    /// encoded again; `None` if the last frame wasn't a raw picture shown,
+    /// or was shown at another size.
+    #[must_use]
+    pub fn last_as_small(&self, max_width: u32) -> Option<Picture<'_>> {
+        let encoded = self.encoded?;
+        (encoded.every == every_within(encoded.width, max_width)).then(|| Picture {
+            format: PictureFormat::Jpeg,
+            size: Some(encoded.size),
+            bytes: &self.jpeg,
+        })
     }
 
     /// Encodes the raw picture in `data`, `height` rows of `step` bytes
@@ -226,47 +260,42 @@ impl Pictures {
         if has < needed {
             return Err(Unshown::Short { needed, has });
         }
-        // Rows padded to `step` are packed first: the encoder takes them
-        // back to back. Depth is turned into grey as it is.
+        // Only the pixels kept are copied, back to back as the encoder
+        // takes them, leaving out the rows' padding; depth is turned into
+        // grey as it is copied.
+        let (step, row, every_px) = (to_usize(step), to_usize(row), to_usize(u64::from(every)));
+        let (lines, columns) = (usize::from(jpeg_height), usize::from(jpeg_width));
         let pixels = if let Some(depth) = depth {
             grey(
                 data,
-                (width, height, to_usize(step)),
+                (columns, lines, step),
                 (depth, big_endian),
+                every_px,
                 &mut self.rows,
             );
-            &self.rows
-        } else if step == row {
+            &self.rows[..]
+        } else if every == 1 && step == row {
             &data[..to_usize(needed)]
         } else {
-            let (step, row) = (to_usize(step), to_usize(row));
-            self.rows.clear();
-            for start in (0..usize::from(jpeg_height)).map(|line| line * step) {
-                self.rows.extend_from_slice(&data[start..start + row]);
-            }
-            &self.rows
-        };
-        let (pixels, jpeg_width, jpeg_height) = if every > 1 {
-            let packed_bytes = if depth.is_some() { 1 } else { pixel_bytes };
             keep_every(
-                pixels,
-                (usize::from(jpeg_width), usize::from(jpeg_height)),
-                (to_usize(packed_bytes), to_usize(u64::from(every))),
-                &mut self.scaled,
+                data,
+                (lines, step, row),
+                (to_usize(pixel_bytes), every_px),
+                &mut self.rows,
             );
-            let smaller =
-                |side: u16| u16::try_from(u32::from(side).div_ceil(every)).unwrap_or(side);
-            (&self.scaled[..], smaller(jpeg_width), smaller(jpeg_height))
-        } else {
-            (pixels, jpeg_width, jpeg_height)
+            &self.rows[..]
         };
+        let smaller = |side: u16| u16::try_from(u32::from(side).div_ceil(every)).unwrap_or(side);
+        let (jpeg_width, jpeg_height) = (smaller(jpeg_width), smaller(jpeg_height));
         self.jpeg.clear();
         Encoder::new(&mut self.jpeg, QUALITY)
             .encode(pixels, jpeg_width, jpeg_height, color)
             .map_err(|_| Unshown::TooLarge(width, height))?;
+        let size = (u32::from(jpeg_width), u32::from(jpeg_height));
+        self.encoded = Some(Encoded { width, every, size });
         Ok(Picture {
             format: PictureFormat::Jpeg,
-            size: Some((u32::from(jpeg_width), u32::from(jpeg_height))),
+            size: Some(size),
             bytes: &self.jpeg,
         })
     }
@@ -282,16 +311,17 @@ enum Depth {
 }
 
 /// The depth picture in `data`, `height` rows of `step` bytes, as one byte
-/// of grey per pixel into `grey`: its nearest reading white, its farthest
-/// black, and no reading black too. Spread over the picture's own range, so
-/// any scene shows its shape.
+/// of grey for each pixel kept, the first of every `every` across and down,
+/// into `grey`: its nearest reading white, its farthest black, and no
+/// reading black too. Spread over the range of the pixels kept, so any
+/// scene shows its shape.
 fn grey(
     data: &[u8],
-    (width, height, step): (u32, u32, usize),
+    (width, height, step): (usize, usize, usize),
     (depth, big_endian): (Depth, bool),
+    every: usize,
     grey: &mut Vec<u8>,
 ) {
-    let (width, height) = (to_usize(u64::from(width)), to_usize(u64::from(height)));
     let size = match depth {
         Depth::U16 => 2,
         Depth::F32 => 4,
@@ -311,46 +341,56 @@ fn grey(
         };
         (value.is_finite() && value > 0.0).then_some(value)
     };
-    let readings =
-        || (0..height).flat_map(|line| (0..width).filter_map(move |column| reading(line, column)));
-    let near = readings().fold(f64::INFINITY, f64::min);
-    let far = readings().fold(0.0, f64::max);
+    let kept = || {
+        (0..height).step_by(every).flat_map(move |line| {
+            (0..width)
+                .step_by(every)
+                .map(move |column| reading(line, column))
+        })
+    };
+    let (near, far) = kept()
+        .flatten()
+        .fold((f64::INFINITY, 0.0_f64), |(near, far), value| {
+            (near.min(value), far.max(value))
+        });
     let span = (far - near).max(f64::EPSILON);
     grey.clear();
-    for line in 0..height {
-        for column in 0..width {
-            grey.push(reading(line, column).map_or(0, |value| {
-                // Nearest 255, farthest 1: still told from no reading.
-                let shade = 255.0 - 254.0 * (value - near) / span;
-                #[allow(
-                    clippy::cast_possible_truncation,
-                    clippy::cast_sign_loss,
-                    reason = "a shade from 1 to 255"
-                )]
-                let shade = shade.round().clamp(1.0, 255.0) as u8;
-                shade
-            }));
-        }
-    }
+    grey.extend(kept().map(|reading| {
+        reading.map_or(0, |value| {
+            // Nearest 255, farthest 1: still told from no reading.
+            let shade = 255.0 - 254.0 * (value - near) / span;
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_sign_loss,
+                reason = "a shade from 1 to 255"
+            )]
+            let shade = shade.round().clamp(1.0, 255.0) as u8;
+            shade
+        })
+    }));
 }
 
-/// Of `pixels`, `width` × `height` packed pixels of `pixel_bytes` each,
-/// keeps the first of every `every` across and down, into `into`: a
-/// smaller picture, without blending, at the cost of copying what is kept.
+/// Of `data`, `height` rows of `step` bytes each starting with `row`
+/// bytes of pixels of `pixel_bytes` each, keeps the first of every `every`
+/// across and down, back to back, into `into`: a smaller picture, without
+/// blending, copying only what is kept.
 fn keep_every(
-    pixels: &[u8],
-    (width, height): (usize, usize),
+    data: &[u8],
+    (height, step, row): (usize, usize, usize),
     (pixel_bytes, every): (usize, usize),
     into: &mut Vec<u8>,
 ) {
     into.clear();
-    let row = width * pixel_bytes;
-    for line in (0..height).step_by(every) {
-        let Some(row) = pixels.get(line * row..(line + 1) * row) else {
+    for start in (0..height).step_by(every).map(|line| line * step) {
+        let Some(line) = data.get(start..start + row) else {
             return;
         };
-        for pixel in row.chunks_exact(pixel_bytes).step_by(every) {
-            into.extend_from_slice(pixel);
+        if every == 1 {
+            into.extend_from_slice(line);
+        } else {
+            for pixel in line.chunks_exact(pixel_bytes).step_by(every) {
+                into.extend_from_slice(pixel);
+            }
         }
     }
 }

@@ -38,5 +38,9 @@ tungstenite.workspace = true
 name = "replay_job"
 harness = false
 
+[[bench]]
+name = "picture"
+harness = false
+
 [lints]
 workspace = true

@@ -490,3 +490,103 @@ fn a_raw_picture_for_a_narrower_panel_keeps_as_few_pixels_as_still_fill_it() {
         .unwrap();
     assert_eq!(passed.size, None);
 }
+
+#[test]
+fn a_smaller_picture_is_made_of_only_the_pixels_kept_never_the_others_or_the_padding() {
+    let mut pictures = Pictures::default();
+    // 48 wide, at most 16: the first of every three across and down is
+    // kept. Those are 200, every other pixel 0, and the padding 255.
+    let data: Vec<u8> = (0..12)
+        .flat_map(|line| {
+            (0..48)
+                .map(move |column| {
+                    if line % 3 == 0 && column % 3 == 0 {
+                        200
+                    } else {
+                        0
+                    }
+                })
+                .chain([255; 16])
+        })
+        .collect();
+    let frame = image(48, 12, "mono8", 64, &data);
+    let small = pictures
+        .small(&CameraKind::Image, &frame, 16)
+        .unwrap()
+        .unwrap();
+    let (pixels, size) = decoded(small.bytes);
+    assert_eq!(size, (16, 4));
+    assert!(
+        pixels.iter().all(|&grey| grey.abs_diff(200) <= 8),
+        "{pixels:?}"
+    );
+    // A depth picture's grey spreads over the readings kept: of 6x6 in
+    // millimetres, keeping (0, 0), (0, 3), (3, 0) and (3, 3), the nearest of
+    // those is white and the farthest nearly black, however near or far
+    // the readings left out.
+    let depth: Vec<u8> = (0..6)
+        .flat_map(|line| {
+            (0..6).flat_map(move |column| {
+                let millimetres: u16 = match (line, column) {
+                    (0, 0) | (3, 3) => 1000,
+                    (0, 3) | (3, 0) => 2000,
+                    _ if column % 2 == 0 => 1,
+                    _ => 60_000,
+                };
+                millimetres.to_le_bytes()
+            })
+        })
+        .collect();
+    let frame = image(6, 6, "16UC1", 12, &depth);
+    let small = pictures
+        .small(&CameraKind::Image, &frame, 2)
+        .unwrap()
+        .unwrap();
+    let (pixels, size) = decoded(small.bytes);
+    assert_eq!(size, (2, 2));
+    assert!(pixels[0] > 230 && pixels[3] > 230, "{pixels:?}");
+    assert!(pixels[1] < 25 && pixels[2] < 25, "{pixels:?}");
+}
+
+#[test]
+fn a_picture_shown_at_the_size_looking_back_wants_is_offered_for_it_any_other_is_not() {
+    let mut pictures = Pictures::default();
+    let frame = image(1920, 1080, "mono8", 1920, &vec![128; 1920 * 1080]);
+    // Shown a third as wide, as looking back at 640 keeps it: the same.
+    let shown = pictures
+        .picture_within(&CameraKind::Image, &frame, Some(640))
+        .unwrap()
+        .bytes
+        .to_vec();
+    let offered = pictures.last_as_small(640).unwrap();
+    assert_eq!(offered.size, Some((640, 360)));
+    assert_eq!(offered.bytes, shown);
+    assert_eq!(
+        pictures
+            .small(&CameraKind::Image, &frame, 640)
+            .unwrap()
+            .unwrap()
+            .bytes,
+        shown,
+        "what looking back would have made of it"
+    );
+    // Shown at another size: made again.
+    pictures
+        .picture_within(&CameraKind::Image, &frame, None)
+        .unwrap();
+    assert_eq!(pictures.last_as_small(640), None);
+    // A compressed picture, or one that can't be shown, offers nothing.
+    pictures
+        .picture_within(&CameraKind::Image, &frame, Some(640))
+        .unwrap();
+    let jpeg = compressed_image("jpeg", &[0xFF, 0xD8, 0xFF]);
+    pictures
+        .picture_within(&CameraKind::CompressedImage, &jpeg, None)
+        .unwrap();
+    assert_eq!(pictures.last_as_small(640), None);
+    pictures
+        .picture_within(&CameraKind::Image, &frame, Some(640))
+        .unwrap();
+    assert!(pictures.picture(&CameraKind::Image, &frame[..100]).is_err());
+    assert_eq!(pictures.last_as_small(640), None);
+}

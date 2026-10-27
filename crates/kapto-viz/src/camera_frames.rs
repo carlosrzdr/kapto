@@ -233,7 +233,8 @@ impl Reader {
     /// Shows camera `stream`'s frame received at `recv_time_ns`: a
     /// compressed one always, as passing it on costs nothing; a raw one only
     /// if a page's share wants its picture, as encoding it is costly, and
-    /// for looking back, if one is due, made small from its pixels.
+    /// for looking back, if one is due, made small from its pixels, or the
+    /// page's picture kept if it is the same.
     fn hand(
         &mut self,
         stream: u16,
@@ -265,6 +266,12 @@ impl Reader {
             }
             return;
         };
+        // The picture a page was just sent is kept as it is when it is the
+        // one looking back wants: encoding it again would make the same.
+        if page && let Some(shown) = self.pictures.last_as_small(width) {
+            self.photographer.keep(stream, received, &shown);
+            return;
+        }
         match self.pictures.small(&kind, frame, width) {
             Ok(Some(small)) => self.photographer.keep(stream, received, &small),
             Err(why) if !page => {

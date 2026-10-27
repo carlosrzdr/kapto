@@ -188,14 +188,18 @@ impl Snapshot {
     /// The oldest and newest times kept, if any.
     #[must_use]
     pub fn span(&self) -> Option<(i64, i64)> {
-        let mut records = self.records();
-        let oldest = records.next()?.received_utc_ns;
-        Some((
-            oldest,
-            self.records()
-                .last()
-                .map_or(oldest, |last| last.received_utc_ns),
-        ))
+        // Read from the ends: a block is never empty, but the newest may be.
+        let oldest = self
+            .blocks
+            .first()
+            .and_then(|block| block.first())
+            .or_else(|| self.current.first())?;
+        let newest = self
+            .current
+            .last()
+            .or_else(|| self.blocks.last().and_then(|block| block.last()))
+            .unwrap_or(oldest);
+        Some((oldest.received_utc_ns, newest.received_utc_ns))
     }
 
     /// The stretch from `from` to `to` (UTC nanoseconds, both included)
@@ -418,5 +422,37 @@ mod tests {
         }
         assert!(history.bytes() <= size * 5, "{}", history.bytes());
         assert_eq!(history.snapshot().span().unwrap().0, 25 * BLOCK_NS);
+    }
+
+    #[test]
+    fn the_span_is_the_oldest_and_newest_record_however_they_fall_in_blocks() {
+        assert_eq!(History::new(i64::MAX, usize::MAX).snapshot().span(), None);
+        assert_eq!(Snapshot::default().span(), None);
+        let mut history = History::new(i64::MAX, usize::MAX);
+        // Three records a second: blocks of three, the newest partly filled.
+        for third in 0..40 {
+            history.push(Record {
+                received_utc_ns: third * BLOCK_NS / 3,
+                ..record(0, 0.0)
+            });
+            let snapshot = history.snapshot();
+            let walked: Vec<i64> = snapshot
+                .records()
+                .map(|record| record.received_utc_ns)
+                .collect();
+            let walked = walked.first().copied().zip(walked.last().copied());
+            assert_eq!(snapshot.span(), walked, "after {third}");
+        }
+        // Only finished blocks, as when every record is in one.
+        let snapshot = Snapshot {
+            blocks: history.snapshot().blocks,
+            current: Vec::new(),
+        };
+        let last = snapshot.blocks.last().and_then(|block| block.last());
+        assert_eq!(
+            snapshot.span(),
+            Some((0, last.unwrap().received_utc_ns)),
+            "the newest from the last block"
+        );
     }
 }
