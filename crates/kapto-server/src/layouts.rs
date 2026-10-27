@@ -7,12 +7,13 @@
 //! package's *Default*, which comes before its own.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use kapto_config::{
     ConfigFile, DEFAULT_NAMED_LAYOUT, Layout, check_layout_name, layout_file_stem,
     package_layouts_folder, parse_layout, parse_named_layout, renamed_layout, rewritten_layout,
 };
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_robot::{Declared, made_layout};
 use kapto_viz::page_layout::{ColumnInput, LayoutInput, PanelInput, ViewLayout, view_of};
@@ -135,7 +136,7 @@ impl Layouts {
     /// [`Layouts::load`].
     #[must_use]
     pub fn current(&self) -> Option<ViewLayout> {
-        let arranged = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let arranged = lock(&self.0);
         arranged.as_ref().map(Arranged::current)
     }
 
@@ -148,7 +149,7 @@ impl Layouts {
     /// The layout's problems, as reading `layout.toml` gives them;
     /// `layout.without_package` before the layouts are loaded.
     pub fn check(&self, input: &LayoutInput) -> Result<ViewLayout, Problems> {
-        let guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let guard = lock(&self.0);
         let arranged = guard.as_ref().ok_or_else(|| vec![without_package()])?;
         let layout = input.to_layout(Path::new("the page's layout"))?;
         Ok(view_of(&layout, &arranged.declared, "own"))
@@ -278,7 +279,7 @@ impl Layouts {
         &self,
         work: impl FnOnce(&mut Arranged, &Path) -> Result<T, Problems>,
     ) -> Result<T, Problems> {
-        let mut guard = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = lock(&self.0);
         let arranged = guard.as_mut().ok_or_else(|| vec![without_package()])?;
         let folder = arranged
             .folder

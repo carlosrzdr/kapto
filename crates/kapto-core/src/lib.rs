@@ -13,6 +13,7 @@ pub mod profiling;
 pub mod role;
 pub mod simulated;
 pub mod stream;
+pub mod sync;
 pub mod time;
 
 pub use clock::{ClockMap, ClockSample, ClockStep, FreshClock};

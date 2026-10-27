@@ -10,11 +10,12 @@
 //! from `/proc`; off Linux those stay unknown. CPU use is the CPU time a
 //! process spent between two samples, in cores: 1.0 is one core kept busy.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use kapto_core::sync::lock;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -229,7 +230,7 @@ impl Processes {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
-        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+        lock(&self.entries)
     }
 }
 

@@ -11,10 +11,11 @@
 use std::collections::VecDeque;
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use futures::stream::{self, BoxStream, StreamExt};
+use kapto_core::sync::lock;
 use object_store::UploadPart;
 use object_store::multipart::{MultipartStore, PartId};
 use object_store::path::Path;
@@ -55,18 +56,13 @@ impl<S> Faulty<S> {
     /// Stores what is put whole at `location` from now on with its first
     /// byte changed: the same size, other contents.
     pub fn corrupt_puts_to(&self, location: Path) {
-        self.corrupted
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(location);
+        lock(&self.corrupted).push(location);
     }
 
     /// How many reads of `location`'s contents, whole or by range, it
     /// passed on.
     pub fn reads_of(&self, location: &Path) -> usize {
-        self.reads
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        lock(&self.reads)
             .iter()
             .filter(|read| *read == location)
             .count()
@@ -92,10 +88,6 @@ impl<S> Faulty<S> {
     fn fault(&self) -> Result<()> {
         fault(&self.faults)
     }
-}
-
-fn lock(faults: &Mutex<VecDeque<Error>>) -> std::sync::MutexGuard<'_, VecDeque<Error>> {
-    faults.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn fault(faults: &Mutex<VecDeque<Error>>) -> Result<()> {
@@ -146,11 +138,7 @@ impl<S: ObjectStore> ObjectStore for Faulty<S> {
         options: PutOptions,
     ) -> Result<PutResult> {
         self.fault()?;
-        let corrupt = self
-            .corrupted
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .contains(location);
+        let corrupt = lock(&self.corrupted).contains(location);
         if !corrupt {
             return self.store.put_opts(location, payload, options).await;
         }
@@ -179,10 +167,7 @@ impl<S: ObjectStore> ObjectStore for Faulty<S> {
         self.fault()?;
         // A head request asks for the metadata only, reading nothing.
         if !options.head {
-            self.reads
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(location.clone());
+            lock(&self.reads).push(location.clone());
         }
         self.store.get_opts(location, options).await
     }

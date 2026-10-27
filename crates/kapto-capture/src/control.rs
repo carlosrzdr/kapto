@@ -44,9 +44,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_store::{Event, Phase, Preflight, SessionProfile, SessionTask};
 use serde::{Deserialize, Serialize};
@@ -425,7 +426,7 @@ struct Supervision {
 
 impl Supervision {
     fn sign(&self) {
-        *self.last.lock().unwrap_or_else(PoisonError::into_inner) = Some(Instant::now());
+        *lock(&self.last) = Some(Instant::now());
     }
 }
 
@@ -524,11 +525,7 @@ impl ControlServer {
     /// one. `None` if none ever was: a capture process run by hand has
     /// nobody to miss.
     pub fn unsupervised_for(&self) -> Option<Duration> {
-        let last = self
-            .supervision
-            .last
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let last = lock(&self.supervision.last);
         last.map(|last| last.elapsed())
     }
 
@@ -644,10 +641,7 @@ fn refuse_busy(connection: UnixStream, max: usize) {
 /// ones that watcher was told first.
 fn tell(announced: &Receiver<(u64, Announcement)>, watchers: &Watchers) {
     for (number, announcement) in announced {
-        let mut watching = watchers
-            .watching
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut watching = lock(&watchers.watching);
         watching.connections.retain_mut(|watcher| {
             (number < watcher.from && !announcement.lasts())
                 || send(
@@ -710,10 +704,7 @@ fn converse(
                 // Answered, told what lasts and added under the lock the
                 // announcing thread takes, so the answer comes first and
                 // nothing is missed or told twice.
-                let mut watching = watchers
-                    .watching
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner);
+                let mut watching = lock(&watchers.watching);
                 // Before the answer, under the lock: whatever is announced
                 // once the client has its answer is told after this
                 // connection is added, and nothing made before is.

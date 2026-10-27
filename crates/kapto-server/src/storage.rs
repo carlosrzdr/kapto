@@ -16,11 +16,12 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::SystemTime;
 
 use kapto_capture::disk::DiskLimits;
 use kapto_capture::finalise::STAGING_DIR;
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_store::BIN_DIR;
 use kapto_store::db::finalised_folders;
@@ -73,7 +74,7 @@ pub fn measure(data_dir: &Path, limits: DiskLimits) -> Result<Storage, KaptoErro
         .into_iter()
         .filter(|folder| !folder.starts_with(&bin))
         .collect();
-    let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut kept = lock(&KEPT);
     let mut seen = HashSet::with_capacity(folders.len());
     let episodes_bytes = folders
         .iter()

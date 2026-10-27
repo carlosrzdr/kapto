@@ -9,11 +9,12 @@
 
 use std::path::Path;
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use kapto_capture::control::{self, ANSWER_TIMEOUT, ControlClient, Request, Response};
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
 use tokio::sync::watch;
 
@@ -190,8 +191,4 @@ fn copied(error: &KaptoError) -> KaptoError {
 fn stopped() -> KaptoError {
     KaptoError::new(ErrorCode::CaptureControlUnreachable)
         .detail("serve stopped asking capture for its status")
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

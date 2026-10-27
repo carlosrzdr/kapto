@@ -8,8 +8,10 @@
 //! sixty times a second, never per message; the lock is held only to copy a
 //! few numbers.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use kapto_core::sync::lock;
 
 /// The newest values of every stream.
 #[derive(Debug)]
@@ -44,7 +46,7 @@ impl LatestValues {
     /// Notes `values` as stream `stream`'s newest. The stream's buffer is
     /// reused, so after the first time this doesn't allocate.
     pub fn set(&self, stream: usize, values: &[f64]) {
-        let mut streams = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut streams = lock(&self.streams);
         if let Some(slot) = streams.get_mut(stream) {
             slot.values.clear();
             slot.values.extend_from_slice(values);
@@ -56,7 +58,7 @@ impl LatestValues {
     /// nothing was decoded from yet.
     #[must_use]
     pub fn snapshot(&self) -> Vec<Option<Latest>> {
-        let streams = self.streams.lock().unwrap_or_else(PoisonError::into_inner);
+        let streams = lock(&self.streams);
         streams
             .iter()
             .map(|slot| {

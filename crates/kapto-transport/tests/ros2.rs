@@ -18,11 +18,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use kapto_capture::Batch;
 use kapto_core::ErrorCode;
+use kapto_core::sync::lock;
 use kapto_decode::cdr::{assemble, msg_files_in};
 use kapto_decode::{CdrLayout, DecoderDeclaration, PathField, ScalarType, Value};
 use kapto_transport::Transport;
@@ -71,7 +72,7 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 /// both in one process: listing topics is a command of its own.
 fn one_at_a_time() -> MutexGuard<'static, ()> {
     static ROS2: Mutex<()> = Mutex::new(());
-    ROS2.lock().unwrap_or_else(PoisonError::into_inner)
+    lock(&ROS2)
 }
 
 /// `ros2 topic pub` publishing on `topic`, stopped when dropped.

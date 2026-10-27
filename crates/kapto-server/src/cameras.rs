@@ -9,11 +9,12 @@
 //! through an episode reads only the chunk that holds each frame.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::SystemTime;
 
 use kapto_capture::finalise::RECORDING_FILE;
 use kapto_capture::seek::ChannelIndex;
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_viz::picture::{CameraKind, PictureFormat, Pictures};
 use kapto_viz::recorded_cameras;
@@ -125,7 +126,7 @@ fn indexed(data_dir: &Path, id: &str, camera: &str) -> Result<Arc<Indexed>, Kapt
     let modified = std::fs::metadata(&recording)
         .and_then(|metadata| metadata.modified())
         .ok();
-    let cache = || CACHE.lock().unwrap_or_else(PoisonError::into_inner);
+    let cache = || lock(&CACHE);
     let found = cache()
         .iter()
         .find(|indexed| {

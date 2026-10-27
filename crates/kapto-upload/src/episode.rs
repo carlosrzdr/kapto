@@ -41,6 +41,7 @@ use std::time::Duration;
 
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
+use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError, hex};
 use kapto_store::manifest::{FileEntry, Manifest};
 use kapto_store::upload_marker::{SUCCESS_FILE, UploadMarker};
@@ -772,14 +773,6 @@ impl Tries<'_> {
             self.sleep.sleep(wait).await;
         }
     }
-}
-
-/// A lock nothing panics while holding; one poisoned anyway is used as it
-/// was left, a wait being all it guards.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// Whether trying again may help: the store couldn't be reached or answered

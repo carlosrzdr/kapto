@@ -24,7 +24,7 @@ use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicIsize, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use kapto_capture::finalise::{RECORDING_FILE, Staged};
@@ -32,6 +32,7 @@ use kapto_capture::threads::{SMALL_BYTES, Thread, ThreadMemory, Threads, named};
 use kapto_capture::{
     Batch, ChannelSpec, Compression, HashBehind, LossCounters, Recording, WriterConfig,
 };
+use kapto_core::sync::lock;
 use kapto_core::{ClockMap, ClockSample, EpisodeId, RecvTime};
 
 struct CountingAllocator;
@@ -190,7 +191,7 @@ fn count_into(into: &'static AtomicUsize, hashing: bool) {
 /// The tests share the counts, so they run one at a time, each from zero.
 fn alone() -> std::sync::MutexGuard<'static, ()> {
     static ALONE: Mutex<()> = Mutex::new(());
-    let guard = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let guard = lock(&ALONE);
     for count in [&HASH_PEAK, &FINALISE_PEAK, &HASHING, &MOST_HASHING] {
         count.store(0, Ordering::Relaxed);
     }

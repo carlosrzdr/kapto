@@ -19,9 +19,10 @@ use std::fmt::Write as _;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::Duration;
 
+use kapto_core::sync::lock;
 use kapto_loadgen::camera::Frames;
 use kapto_loadgen::{Config, Transport, run};
 
@@ -166,9 +167,7 @@ impl<'a> Cdr<'a> {
 
 #[test]
 fn compressed_camera_frames_are_recorded_whole_every_one_from_the_first() {
-    let _cameras = SYNTHETIC_CAMERAS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _cameras = lock(&SYNTHETIC_CAMERAS);
     let topic = "/camera/image_raw/compressed";
     let folder = package("compressed", topic, "sensor_msgs/msg/CompressedImage");
     let recording = record(&folder, "10");
@@ -209,9 +208,7 @@ fn two_cameras_each_have_every_frame_from_the_first_run_after_run() {
     // frame published before Kapto's subscription has matched the camera
     // never arrives, and a missing first frame leaves no silence to count
     // as lost. So each run is checked for its first frames, several times.
-    let _cameras = SYNTHETIC_CAMERAS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let _cameras = lock(&SYNTHETIC_CAMERAS);
     let topics = [
         ("camera_0", "/camera/image_raw/compressed"),
         ("camera_1", "/camera_1/image_raw/compressed"),

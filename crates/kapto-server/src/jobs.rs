@@ -31,6 +31,7 @@ use std::time::{Duration, Instant};
 use kapto_capture::tap::prepare_socket_path;
 use kapto_config::UploadWhen;
 use kapto_core::clock::utc_now_ns;
+use kapto_core::sync::lock;
 use kapto_core::{EpisodeId, ErrorCode, KaptoError};
 use kapto_store::{
     Episode, Event, JobFailure, JobId, JobState, Kinds, QaRun, Reader, Upload, UploadCounts,
@@ -420,11 +421,7 @@ impl JobServer {
     /// the retention executor's [`DELETE`] jobs, whether or not anything is
     /// uploaded.
     pub fn empty_bin_by(&self, bin: Bin) {
-        *self
-            .queue
-            .bin
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(bin);
+        *lock(&self.queue.bin) = Some(bin);
     }
 }
 
@@ -677,10 +674,7 @@ fn next(queue: &Queue, kinds: &Kinds) -> Result<Option<JobOrder>, KaptoError> {
     }
     if kinds.includes(DELETE) {
         let due = {
-            let mut retained = queue
-                .retained
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut retained = lock(&queue.retained);
             let due = retained.is_none_or(|at| at.elapsed() >= RETENTION_EVERY);
             if due {
                 *retained = Some(Instant::now());
@@ -691,11 +685,7 @@ fn next(queue: &Queue, kinds: &Kinds) -> Result<Option<JobOrder>, KaptoError> {
             if let Some((retention, data_dir)) = &queue.retention {
                 retention::queue_deletions(&queue.store, retention, data_dir)?;
             }
-            let bin = queue
-                .bin
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .clone();
+            let bin = lock(&queue.bin).clone();
             if let Some(bin) = bin {
                 episode_bin::queue_emptying(&queue.store, &bin, now)?;
             }
@@ -757,10 +747,7 @@ fn put_in_bin(queue: &Queue, episode: &str, into: bool) -> Result<JobResponse, K
 
 /// The data directory whose bin serve keeps, once it is set.
 fn bin_dir(queue: &Queue) -> Result<PathBuf, KaptoError> {
-    queue
-        .bin
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    lock(&queue.bin)
         .as_ref()
         .map(|bin| bin.data_dir.clone())
         .ok_or_else(|| {

@@ -25,11 +25,12 @@ use std::io::{self, ErrorKind};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use kapto_capture::tap::wire::TapSample;
+use kapto_core::sync::lock;
 use kapto_core::{ClockSample, RecvTime};
 use kapto_robot::Transform;
 use serde::{Deserialize, Serialize};
@@ -720,11 +721,6 @@ impl Drop for FrameStream {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
     }
-}
-
-/// Every lock here guards data a panicking holder can't leave half-made.
-fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Takes connections until the bridge stops, each on a thread of its own,
