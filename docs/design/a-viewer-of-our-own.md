@@ -48,7 +48,9 @@ replay.** Forward kinematics is Kapto's own and shared with the checks.
   no loader for any mesh format. A replay's scene is the robot its recording
   carries ([recordings carry what they were recorded with](recordings-carry-what-they-were-recorded-with.md)).
 - **The live view comes from the viewer bridge, over a WebSocket.** The
-  bridge is a process of its own, reads the capture process's lossy tap and
+  bridge is a process of its own, serving the WebSocket on a port of its
+  own (`viewer.stream_port`), which the page reaches on the host it was
+  loaded from. It reads the capture process's lossy tap and
   computes link poses, and sends each connected page, at most at the
   display's rate, one binary frame: every link's pose and each stream's
   minimum and maximum of each plotted value since the last frame. The frame
@@ -124,7 +126,8 @@ replay.** Forward kinematics is Kapto's own and shared with the checks.
 - Leaving the page open costs the same after an hour as after a minute.
 - The live view moves soon after a message arrives, says by how much, and
   can be paused and rewound over the last minutes.
-- One viewer, in one page: no second port, no iframe, nothing to block.
+- One viewer, in one page: no second page, no iframe; only the live
+  stream comes from a port of its own.
 - The robot seen from two sides at once costs a second draw of the same
   scene, not a second robot; a layout without it costs no drawing.
 - Kapto maintains a 3D view, plots and a replay player. Each is kept to

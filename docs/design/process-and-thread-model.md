@@ -21,9 +21,9 @@ binary:
 | Process | Does | Runs as |
 |---|---|---|
 | server | Supervises the others; API and web UI; the only writer of the runtime database | async, small runtime |
-| capture | Receives, timestamps and records data | one thread per input, one writer thread, one stats thread, normal or real-time priority; one thread closing each episode as the next phase runs, at low priority |
+| capture | Receives, timestamps and records data | normal priority (real-time when configured *(planned)*): a receiver per input (`cap-rx-*`), the writer (`cap-writer`), the live view's tap (`cap-tap`), control (`cap-control`, `cap-control-tell`, one `cap-control-conn` per connection), pre-flight (`cap-preflight`, `cap-preflight-router`) and recovery after a crash (`cap-recover`); at low priority, `cap-hash` hashing the recording as it is written and `cap-finalise` closing each episode as the next phase runs |
 | viewer bridge | Turns a lossy copy of live data into the web UI's live view | threads, slightly lowered priority |
-| worker | Checks, statistics, relevance selection, labelling, export, upload | low priority; thread pool for CPU work, small async runtime for uploads |
+| worker | Checks, statistics, relevance selection, labelling, export, upload | low priority; one thread for CPU work (`wrk-cpu-0`), taking jobs one at a time, and a small async runtime for uploads |
 
 - The server restarts the viewer bridge and the worker if they crash. It never
   restarts capture during a recording. If the server dies, or hangs and
@@ -40,7 +40,7 @@ binary:
   bridge over non-blocking datagrams that are dropped, and counted, when the
   reader is slow, so a slow reader can never slow capture. The worker reads
   finished recordings, never live data.
-- Python plugins run as separate, time-limited processes.
+- Python plugins run as separate, time-limited processes *(planned)*.
 - Every thread is named, so system tools and profilers show where time goes.
 
 ## Consequences

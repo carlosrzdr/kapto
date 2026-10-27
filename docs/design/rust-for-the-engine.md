@@ -20,7 +20,8 @@ recordings, run kinematics and write their own checks there.
 The whole application is written in Rust. A Python package, built from the
 same Rust crates with PyO3, gives users access to the most useful parts:
 reading recordings, robot packages and kinematics, checks, and controlling a
-running collector. Python never runs in the recording path.
+running collector *(planned: `kapto-py` holds no bindings yet)*. Python
+never runs in the recording path.
 
 ## Consequences
 

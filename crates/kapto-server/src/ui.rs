@@ -5,7 +5,7 @@
 //!
 //! Every page is sent with a Content-Security-Policy that lets it load and
 //! connect only to its own origin and the viewer bridge's stream, and frame
-//! only the viewer bridge's page; the viewer keeps its own, separate policy.
+//! nothing: the viewer is part of the page, under the same policy.
 
 use std::sync::Arc;
 

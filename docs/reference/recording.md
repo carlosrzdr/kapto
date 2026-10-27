@@ -202,6 +202,20 @@ chosen).
 | `task.prompt` | `Pick up the red cube and put it in the bin` |
 | `task.subtasks` | `["reach","grasp"]` |
 
+### `kapto.preflight`
+
+Written when recording starts, after `kapto.episode`, if pre-flight
+ran before the episode: when it finished (`ran_at`), how long it
+watched the streams (`window_ms`), and every check as JSON
+(`checks`), as `preflight` in `episode.json` says them. Absent when
+pre-flight didn't run.
+
+| Name | Value |
+|---|---|
+| `checks` | `[{"code":"preflight.stream_silent","stream":"joint_states","passed":true,"measured":"2001 messages a second","needed":"messages within the window","waived":false}]` |
+| `ran_at` | `2026-06-12T09:41:07Z` |
+| `window_ms` | `5000` |
+
 ### `kapto.capture`
 
 Written when recording starts: the settings that shaped the

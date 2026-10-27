@@ -32,12 +32,15 @@ settings it wasn't recorded with changes its verdict without anyone asking.
 it with.** It is understandable, and its checks reproducible, from the
 file alone.
 
-- **At the start of an episode**, before the first message, the writer
-  thread writes once:
+- **At the start of an episode**, before the first message and before the
+  recording is handed to the writer thread, the capture thread writes
+  once:
   - a `kapto.episode` metadata record: the episode's ID, Kapto's version,
     when it started, the robot package's identity (ID, version, content
     hash), and the copies of the session profile and task, with their
     hashes;
+  - a `kapto.preflight` metadata record, when pre-flight ran before the
+    episode: when it ran, how long it watched, and every check;
   - a `kapto.capture` metadata record: every capture setting that shaped
     the recording. Secrets are never among them;
   - the robot package's files as attachments, exactly as they were, each
@@ -46,9 +49,12 @@ file alone.
     per episode; `capture.attach_meshes` puts them in. Each mesh left out
     is still named in `kapto.capture` with its SHA-256, so it can be matched
     to a package later.
-- **When the recording ends**, before the file is closed, it writes a
+- **When the recording ends**, once the writer thread has handed the file
+  back and before it is closed, the capture thread writes a
   `kapto.summary` metadata record with what `episode.json` says at that
-  point: when it ended, every stream's counts, the buffers and durability.
+  point: when it ended, every stream's counts and the buffers. How long
+  messages waited to be on disk is only in `episode.json`, as it includes
+  putting the closed file on disk.
   The clock map record is already written then.
 - Metadata records hold text values under dotted keys
   (`package.id`, `profile.operator`), with lists as JSON, so `mcap info`,
@@ -81,10 +87,10 @@ file alone.
   missing from it, which says it wasn't finished.
 - Each recording grows by its package's size without meshes, usually a few
   tens of kilobytes, or with them when `capture.attach_meshes` is on.
-- Writing the records is once per episode, in the writer thread, never per
-  message: the capture path's cost doesn't change.
-- `episode.json` and the records say the same things, so a test checks that
-  every value of one is in the other.
+- Writing the records is once per episode, on the capture thread between
+  phases, never per message: the capture path's cost doesn't change.
+- `episode.json` and the records say the same things, durability aside, so
+  a test checks that every value of one is in the other.
 
 ## Alternatives considered
 

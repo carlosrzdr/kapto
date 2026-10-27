@@ -35,17 +35,22 @@ fail in odd ways.
   same policy, reaching only the viewer bridge's stream.
 - **Interactive controls are Bits UI's**, headless components that bring
   the behaviour and none of the look: selects, popovers, dialogs, toggles,
-  menus, folds and tooltips, with their keyboard use, focus and roles for
-  screen readers. Each is styled with the tokens of `ui/src/app.css`, so the
+  menus and tooltips that say more than a name, with their keyboard use,
+  focus and roles for screen readers. Folds are the browser's own
+  `<details>`, and a button or value that only needs naming is named by
+  its `title`: both come with keyboard use and roles already. Each is styled with the tokens of `ui/src/app.css`, so the
   page keeps one look of its own, and works under the content policy as it
   is, without styles written into the page. A wrapper of Kapto's own
-  (`ui/src/lib/controls/`) gives a control the same look and behaviour
-  everywhere it is used. Plots stay uPlot's and the robot three.js's: they
+  (`ui/src/lib/controls/`: `Choice` for selects, `Hint` for tooltips)
+  gives a control used in many places the same look and behaviour
+  everywhere. Plots stay uPlot's and the robot three.js's: they
   draw many times a second, which components drawing with the page's
   elements can't.
 - **Logic that must match the server exactly** (validation, rule checks)
-  will come from Rust compiled to WebAssembly (`kapto-wasm`) when the first
-  such screen arrives; not before.
+  comes from Rust compiled to WebAssembly (`kapto-wasm`) *(planned)*.
+  Until then the layout editor repeats the server's limits on a layout
+  (panels, fields, shares, title length) in TypeScript, and the server
+  checks them again on save.
 
 ## Consequences
 

@@ -99,9 +99,10 @@ declares.**
   2. **The package's own**, `layout.toml` beside `package.toml` (a
      `layout` key may name another file), shown as *Package's*.
   3. **Made from what the package declares**, shown as *Made from roles*:
-     the robot if its URDF moves; each camera; a plot per role group,
-     joints first (`joints.*.position`), then the package's other roles,
-     then each decoded stream's other fields. Not the streams' health,
+     the robot if its URDF moves; each camera; a plot per role group and
+     stream, joints first (`joints.*.position`), then the package's other
+     roles, then each decoded stream's other fields, a plot holding at most
+     16 fields and the rest going on to the next. Not the streams' health,
      which the header sums up and the console shows in full. The same
      package always gives the same layout.
 

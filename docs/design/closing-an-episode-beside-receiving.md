@@ -54,14 +54,13 @@ What has to hold:
 and the episode's end announced, when that thread is done.**
 
 - **Handing over.** When the episode's phase ends, the writer thread hands
-  back the open recording as today. The capture thread then gives it, with
-  what the summary and `episode.json` need (the counts, buffers and clock
-  as the phase ended) and the staged folder, to `cap-finalise`, and starts
-  the idle phase: receivers and the live view carry on within
-  milliseconds.
-- **Closing.** `cap-finalise` does what the capture thread does today, in
-  the same order: summary record, the file's index and summary and sync,
-  `episode.json`, rename, manifest, `_FINALISED`. It runs at the worker's
+  back the open recording. The capture thread writes the summary record
+  into it, then gives it, with what `episode.json` needs (the counts,
+  buffers and clock as the phase ended) and the staged folder, to
+  `cap-finalise`, and starts the idle phase: receivers and the live view
+  carry on within milliseconds.
+- **Closing.** `cap-finalise` does the rest in order: the file's index and
+  summary and sync, `episode.json`, rename, manifest, `_FINALISED`. It runs at the worker's
   lower priority, so reading the file back to hash it doesn't take a core
   from receiving. It sends what came of it, the folder or the error, over
   a channel.
@@ -74,10 +73,15 @@ and the episode's end announced, when that thread is done.**
   complete, so only what came before the chunk being written is final. It
   never waits on `cap-hash`, which may fall behind and catch up. The bytes
   it reads were just written and are usually still in the page cache, so
-  it costs CPU rather than disk. At closing, `cap-finalise` hands
-  `cap-hash` the rest of the file (the summary and index written at
-  close, and whatever it hadn't reached) and takes the digest for the
-  manifest. Every other file in the folder is small and is hashed at
+  it costs CPU rather than disk. Once the episode is handed over to be
+  closed it is set aside: `cap-hash` ends at its next read, keeping only
+  its running digest, how far it read and the open file, so episodes
+  waiting to be closed hold no thread and no buffer. At closing,
+  `cap-finalise` reads the rest of the file itself (the summary and index
+  written at close, and whatever `cap-hash` hadn't reached) from where it
+  stopped, and takes the digest for the manifest. For a moment two
+  `cap-hash` threads can run at once: the closing episode's, ending, and
+  the next episode's. Every other file in the folder is small and is hashed at
   closing as today. If `cap-hash` stopped or failed, or the file isn't
   the one it read or has another size, closing hashes the whole file as
   before, so the manifest is never built from a hash that didn't see
@@ -86,10 +90,11 @@ and the episode's end announced, when that thread is done.**
   requests between batches, takes that result when it comes: it answers
   the Stop it holds and announces the episode's end, finalised or not.
 - **One at a time.** A Start while an episode is being closed is
-  accepted: the new episode has a folder of its own. Its Stop, or one
-  more, waits for the closing before it to finish before its own is
-  handed over, so at most one episode is closed at a time and their ends
-  are announced in order.
+  accepted: the new episode has a folder of its own. Its Stop hands it
+  over at once, and it queues behind the one being closed: `cap-finalise`
+  is one thread taking episodes in the order they stopped, so at most one
+  episode is closed at a time, and the Stops are answered and the ends
+  announced in that order.
 - **Status.** Capture's status says which episode is being closed, and
   the page shows it beside the live view, which goes on.
 - **Shutting down.** SIGTERM finalises the episode being recorded through

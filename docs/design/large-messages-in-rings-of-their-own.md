@@ -4,8 +4,8 @@
 
 Capture takes messages into batches: blocks of memory allocated once, with
 room for a fixed number of messages, each in a slot of the same size, the
-largest message the batch's streams declare (`max_message_bytes`, 1 KiB by
-default). A receiver fills one batch at a time and hands it to the writer
+largest message the batch's streams declare (`max_message_bytes`, 1,472
+bytes by default, a full Ethernet frame's UDP payload). A receiver fills one batch at a time and hands it to the writer
 through a ring of such batches, sized when capture starts for the longest
 the writer may stall at the receiver's rate. Nothing on that path
 allocates, locks or logs per message. Each input has one receiver and one
@@ -66,8 +66,8 @@ stream, and its messages go through a ring of its own:
   episode is recorded. The rings are kept for as long as capture runs,
   every phase, idle or recording, reusing them with their counts cleared;
   a ring is replaced only when the writer let it fill three quarters or
-  dropped anything, by one twice as large, which is rare and said when it
-  happens.
+  dropped anything, by one twice as large, up to 16 times the batches it
+  was first planned with, which is rare and said when it happens.
 
 ## Consequences
 

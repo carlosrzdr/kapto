@@ -30,9 +30,11 @@ What else holds:
 ## Approach
 
 **Pre-roll.** A stream may keep its last seconds before Start:
-`pre_roll_s` on the stream in `streams.toml`, 0 by default. Capture sets
-aside, when it starts, a ring of bytes per such stream: the stream's rate
-times its seconds times its largest message, capped at
+`pre_roll_s` on the stream in `streams.toml`, 0 by default and at most
+60. Capture sets aside, when it starts, a ring of bytes per such stream
+that declares its rate (`rate_hz`): room for a quarter more messages than
+its rate times its seconds, and 8 more, for a rate that wavers, each its
+largest message, capped at
 `capture.pre_roll_max` (a deployment key, 64 MiB by default), and says
 the total it set aside. The writer thread copies each message of the
 stream into the ring as it takes the batch, between episodes and during
@@ -45,12 +47,14 @@ When an episode starts, the writer writes each stream's held messages
 from `pre_roll_s` before Start onwards, first, each at its own receive
 time, then everything after as usual. A camera whose frames are larger
 than expected holds fewer seconds than asked: the episode says how many
-it holds.
+messages it started with (`pre_roll` in `episode.json`).
 
 Recording can begin after Start is asked: a Start waits while pre-flight
-runs. Once a stream has a pre-roll, every other stream gets a ring of no
-seconds, which holds only while a Start waits, from when it was asked,
-sized for the pre-flight window and a second more. The episode then
+runs. Once a stream has a pre-roll, every other stream that declares its
+rate gets a ring of no seconds, which holds only while a Start waits, from
+when it was asked, sized for the pre-flight window and a second more, at
+most 60 seconds. A stream without a rate has no ring and starts when
+recording begins. The episode then
 starts every stream at Start, the pre-rolled ones earlier, and no stream
 looks empty at its beginning. An episode without any pre-roll starts
 when recording begins, as before, and sets nothing aside.

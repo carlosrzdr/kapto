@@ -116,14 +116,15 @@ upload. Uploads pause while an episode is recorded, by default.
 **Uploads keep the link full, and back off before the provider refuses
 them.** Throughput comes from concurrency, not from a single request:
 
-- **Parts in parallel, files in parallel.** A file goes up as parts sent
-  side by side, several files at once, each part read from disk as it is
-  sent, so memory stays bounded at part size × parts in flight. The part
+- **Parts in parallel.** A file goes up as parts sent side by side, each
+  part read from disk as it is sent, so memory stays bounded at part size
+  × parts in flight. An episode's files go up one after another; several
+  at once (`upload.parallel_files`) *(planned)*. The part
   size grows for large files so a file never needs more parts than its
   destination allows, and never falls below the smallest part it accepts.
 - **Concurrency adapts.** The engine starts with the configured number of
-  requests in flight and raises it while throughput keeps rising, up to the
-  configured most. When the provider signals throttling (`503 SlowDown`,
+  requests in flight and raises it by one after each full window of
+  requests that succeeded, up to the configured most. When the provider signals throttling (`503 SlowDown`,
   `429`, its `Retry-After`), it halves what is in flight and waits as told,
   then grows again slowly: the way TCP shares a link, applied to requests.
   A throttled request is retried without counting as a failed attempt; a
@@ -141,8 +142,8 @@ them.** Throughput comes from concurrency, not from a single request:
   the robot's own traffic: each request waits until those before it would
   have taken at the cap.
 - **The defaults are a starting point.** Part size, parallel parts and
-  files, the most requests in flight and how throttling is answered are all
-  in `[upload]`, overridable per destination, so a site with a fast link
+  the most requests in flight are all in `[upload]`, overridable per
+  destination, so a site with a fast link
   and its own S3 can go further, and a robot on a mobile link can stay
   gentle. A benchmark against RustFS reports throughput across part sizes
   and parallelism, and capture's loss while uploading, which must stay
@@ -151,27 +152,28 @@ them.** Throughput comes from concurrency, not from a single request:
 **State lives in `kapto.db`, written by serve.** Serve stays the only
 writer: the worker takes upload jobs from serve's job socket, as it takes
 the others, and reports each step back. Per episode and destination,
-`kapto.db` holds the upload's state (`queued → uploading → verifying →
-verified`, or `failed` with its cause), the destination's name, provider
-and bucket, and the episode's key as it was written; per object, its key,
-size, SHA-256, the provider's version or ETag, the resume handle while in
-flight, and when it was verified. A key is never recomputed from today's
-settings.
+`kapto.db` holds the upload's state (`uploading`, then `uploaded`, or
+`failed` with its cause), the destination's name, the episode's key as it
+was written, the bytes sent of the total, whether the store throttled it,
+and its progress (what the engine needs to carry on after a restart);
+per object, its path, key, size, SHA-256 and the provider's ETag, once
+it is up and verified. A key is never recomputed from today's settings.
 
 **The bucket holds the record that survives.** An episode's key is made
-from a path template and a part of its manifest's hash, so the same episode
-always lands on the same key. Its files go up first; each is verified; then
+from a path template (`{robot}/{date}/{episode}` by default; `{sha8}`
+adds a part of its manifest's hash), so the same episode always lands on
+the same key. Its files go up first; each is verified; then
 a `_SUCCESS` object is written **last**, put only if absent, listing every
 file with its size and SHA-256. It is the bucket's completeness rule, on by
-default; its name and content are configurable, and turning it off is
-allowed but warned about. Its format is a spec in `docs/reference/` with a
+default (`upload.marker`); turning it off is allowed but warned about. Its format is a spec in `docs/reference/` with a
 JSON Schema, additive only. An episode whose `_SUCCESS` already matches is
 skipped, never overwritten. Listing the markers is enough to rebuild the
 records if `kapto.db` is lost.
 
 **Every behaviour comes from `[upload]` in `kapto.toml`**: defaults, then
-each destination's overrides, resolved into one `UploadPolicy` captured
-when an upload starts, so a change applies to uploads that start after it.
+each destination's overrides, resolved when an upload starts (the engine's
+policy, its backoff, and the store's timeouts), so a change applies to
+uploads that start after it.
 
 - `when`: `"never"` (only by hand), `"finalised"` (every finished episode,
   the default, so nothing is left behind unnoticed), `"finalised_clean"`
@@ -187,9 +189,8 @@ when an upload starts, so a change applies to uploads that start after it.
   configured number of destinations (`min_verified_destinations`, one by
   default), and only as a whole; its entry in the index stays, saying where
   it is.
-- Retries, backoff, timeouts, part size, parallel parts and files, the
-  most requests in flight and how throttling is answered, the bandwidth
-  cap, verification (`server_checksum`, `read_back`, `size_only`)
+- Retries, backoff, timeouts, part size, parallel parts, the most
+  requests in flight, the bandwidth cap, verification (`server_checksum`, `read_back`, `size_only`)
   and the marker: each with its default in one `Default` implementation,
   which is also the source of the configuration reference.
 

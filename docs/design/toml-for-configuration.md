@@ -20,7 +20,7 @@ never change type by accident.
   layout when a file is changed.
 - YAML from ROS packages (controller configurations, joint lists, camera
   calibrations) is accepted only when importing a robot, and converted to
-  TOML. The TOML is what Kapto uses afterwards.
+  TOML *(planned)*. The TOML is what Kapto uses afterwards.
 
 ## Consequences
 

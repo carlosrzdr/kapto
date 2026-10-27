@@ -479,6 +479,24 @@ fn example_start() -> kapto_store::records::EpisodeStart {
 
 /// The end of a recording of one stream, for the recording format's
 /// example.
+/// A pre-flight run that passed, as the recording page shows its record.
+fn example_preflight() -> kapto_store::episode::Preflight {
+    use kapto_store::episode::{Preflight, PreflightCheck};
+
+    Preflight {
+        ran_at: "2026-06-12T09:41:07Z".to_owned(),
+        window_ms: 5000,
+        checks: vec![PreflightCheck {
+            code: "preflight.stream_silent".to_owned(),
+            stream: Some("joint_states".to_owned()),
+            passed: true,
+            measured: "2001 messages a second".to_owned(),
+            needed: "messages within the window".to_owned(),
+            waived: false,
+        }],
+    }
+}
+
 fn example_end() -> std::collections::BTreeMap<String, String> {
     use kapto_core::{ClockMap, ClockSample, RecvTime};
     use kapto_store::episode::{BufferSummary, LossDetectionKind, StreamSummary};
@@ -642,13 +660,42 @@ fn recording() -> String {
             .collect::<Vec<_>>()
             .join(", "),
     );
-    page.replace(
-        "## Metadata records\n",
-        &format!("{}## Metadata records\n", events_section()),
-    )
-    .replace(
-        &format!("### `{CLOCK_MAP_RECORD}`"),
-        &format!("{}### `{CLOCK_MAP_RECORD}`", carried_section()),
+    with_sections(&page)
+}
+
+/// The recording page with the sections written apart put before the
+/// headings they precede.
+fn with_sections(page: &str) -> String {
+    use kapto_capture::writer::CLOCK_MAP_RECORD;
+    use kapto_store::records::CAPTURE_RECORD;
+
+    [
+        ("## Metadata records".to_owned(), events_section()),
+        (format!("### `{CAPTURE_RECORD}`"), preflight_section()),
+        (format!("### `{CLOCK_MAP_RECORD}`"), carried_section()),
+    ]
+    .into_iter()
+    .fold(page.to_owned(), |page, (heading, section)| {
+        page.replacen(&heading, &format!("{section}{heading}"), 1)
+    })
+}
+
+/// The recording page's section on the record of pre-flight's run.
+fn preflight_section() -> String {
+    use kapto_store::records::{EPISODE_RECORD, PREFLIGHT_RECORD};
+
+    let mut table = String::from("| Name | Value |\n|---|---|\n");
+    for (name, value) in example_preflight().record() {
+        let _ = writeln!(table, "| `{name}` | `{}` |", cell(&value));
+    }
+    format!(
+        "### `{PREFLIGHT_RECORD}`\n\n\
+         Written when recording starts, after `{EPISODE_RECORD}`, if pre-flight\n\
+         ran before the episode: when it finished (`ran_at`), how long it\n\
+         watched the streams (`window_ms`), and every check as JSON\n\
+         (`checks`), as `preflight` in `episode.json` says them. Absent when\n\
+         pre-flight didn't run.\n\n\
+         {table}\n"
     )
 }
 

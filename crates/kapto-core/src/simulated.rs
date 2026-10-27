@@ -13,8 +13,8 @@
 //! between readings and came back no more than a tick on, the simulation
 //! was paused.
 //!
-//! Worked out the same way by the worker, the server and the viewer's
-//! bridge, so all three agree; nothing here reads a clock.
+//! Worked out by the worker once an episode is finalised, and kept for its
+//! replay; nothing here reads a clock.
 
 /// The role of the field holding the simulation's time, given in a
 /// package's mapping.

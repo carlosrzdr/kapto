@@ -76,9 +76,10 @@ publishes its clock only while it plays does when paused. Where it goes
 back by more than a tick, the simulation was reset: the mapping starts a
 new segment there, rather than calling the clock broken; a smaller step
 back is a message out of order, left out. The mapping is worked
-out wherever it is needed: by the worker once the episode is finalised,
-by the server for a replay, by the viewer's bridge live from the newest
-clock messages.
+out once, by the worker once the episode is finalised; a replay uses what
+the worker kept, so it plays in simulated time once the worker has run.
+Live, the page follows the newest clock values the viewer's bridge sends
+and judges a pause by the same rule.
 
 **The episode's runtime state says how the simulation ran**, worked out
 by the worker once the episode is finalised, from the values its quality
@@ -87,8 +88,8 @@ with the episode: its simulated start, end and duration, the ratio of
 simulated to real time while it ran, each pause and each reset with when
 it happened. `episode.json` doesn't change: it is hashed in the manifest
 before `_FINALISED`, and nothing may change it after. An uploaded episode
-doesn't carry it; it is worked out again from the recording wherever it
-is needed.
+doesn't carry it, but its recording holds every clock message, so it can
+be worked out again from the recording alone.
 
 **Rates are judged in simulated time.** With the role given, pre-flight's
 rate check, the rate checks and the loss estimated from silences count a

@@ -13,14 +13,14 @@ lost or altered on the way to disk, it can't be recovered.
 ## Approach
 
 - Each episode is recorded as an **MCAP** file (or a series of rotated
-  segments), with one channel per stream and the schema of each channel
+  segments *(planned)*), with one channel per stream and the schema of each channel
   embedded in the file. Data is written in chunks, compressed with a fast
   compressor (lz4, or zstd at a low level).
 - **Payloads are stored exactly as received.** Nothing is transcoded or
   re-encoded while recording.
   - Payloads in self-describing encodings get the matching MCAP schema
-    encoding (ROS 2 CDR, Protobuf, FlatBuffers, JSON), so other tools can
-    decode them directly.
+    encoding (ROS 2 CDR, JSON; Protobuf and FlatBuffers *(planned)*), so
+    other tools can decode them directly.
   - Payloads in a plain binary layout are stored as received, with a schema
     describing the layout. Kapto's readers, exporters and Python package
     decode them.

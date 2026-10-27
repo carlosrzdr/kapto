@@ -1057,3 +1057,11 @@ The other work packages wait until then.
     robot. Proposed: `--control-height` at 44 px under `@media (pointer:
     coarse)`, desktop unchanged; tried on a real tablet first, as the
     headless browser doesn't report a coarse pointer reliably.
+11. **JSON and MessagePack in other tools.** Recordings store JSON and
+    MessagePack payloads under Kapto's own encodings (`kapto.json/v1`,
+    `kapto.msgpack/v1`, with the path layout as the schema), which Foxglove
+    and the `mcap` CLI don't decode. Proposed: JSON as MCAP's `json`
+    message encoding with the layout kept in `kapto.capture`, so other
+    tools read it as it is; MessagePack has no MCAP encoding and stays
+    Kapto's. A change to the recording format, decided before the first
+    release.

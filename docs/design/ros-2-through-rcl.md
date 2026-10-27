@@ -71,13 +71,16 @@ feature `ros2` of `kapto-transport` (and `kapto-cli`, which passes it on):
   per message in Kapto's code; rcl and the middleware below it manage their
   own memory. The calls are `unsafe`, in one module that allows it, each
   with its `// SAFETY:` reason.
-- **One ROS 2 client per process.** `r2r` sets up
+- **`r2r` and Kapto's nodes never share a process.** `r2r` sets up
   ROS 2's logging for the whole process when its context starts, and a node
   of Kapto's own starting at the same time in another thread crashed Fast
-  DDS. Listing topics is a command of its own, and the capture process uses
-  Kapto's node alone.
+  DDS. Listing topics is a command of its own, through `r2r`, and the
+  capture process uses only Kapto's own rcl nodes.
 - **The transport is a `Transport` like UDP's**, on a capture thread of its
-  own (`cap-rx-ros2`). It counts a message too large for its slot as
+  own: the small topics together on one node, `kapto`, read by
+  `cap-rx-ros2`; each large topic (a camera) on a node of its own,
+  `kapto_<stream>`, read by `cap-rx-ros2-1`, `-2`, …, each with an rcl
+  context of its own. It counts a message too large for its slot as
   truncated, and stores it no differently. Nothing of `r2r` or rcl appears
   in Kapto's traits.
 - **Only the ROS 2 image has the feature.** `kapto-ros2` is built on the
@@ -137,13 +140,17 @@ feature `ros2` of `kapto-transport` (and `kapto-cli`, which passes it on):
   message packages change without Kapto's image: the two meet only in the
   mount.
 - The test builds a message package of its own in the ROS 2 image, mounts
-  it as an overlay, and records a topic of its type, which fails today.
+  it as an overlay, and records and decodes a topic of its type.
 - `r2r` follows ROS 2's releases. Moving to a new ROS 2 distribution means
   moving the base image and, if needed, `r2r`, in their own pull request.
 - The middleware's own memory and threads are outside Kapto's control:
   a slow or bursty network can make the middleware drop messages before rcl
-  hands them over. Kapto counts what it can see (a sequence gap, when the
-  stream has one), like any loss upstream.
+  hands them over. Kapto counts what it can see, like any loss upstream:
+  each message carries its publisher's ID and the publisher's own count
+  of what it sent, so a gap in one publisher's count is loss. Up to 8
+  publishers a topic are followed; a ninth takes the place of the one
+  heard from least recently, most likely one that restarted under a new
+  ID, and is counted as such, not as loss.
 
 ## Alternatives considered
 
