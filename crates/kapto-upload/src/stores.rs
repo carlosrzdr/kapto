@@ -391,4 +391,46 @@ mod tests {
         let error = open(&destination("s3://robot-data", referenced), &without_secret).unwrap_err();
         assert!(error.to_string().contains("`secret_access_key`"), "{error}");
     }
+
+    /// The Azurite container `cargo xtask storage` makes, as a destination
+    /// whose credentials are read from `KAPTO_TEST_AZURE_ACCOUNT` and
+    /// `KAPTO_TEST_AZURE_ACCESS_KEY`.
+    fn azurite() -> UploadDestination {
+        let endpoint = std::env::var("KAPTO_TEST_AZURE_ENDPOINT").unwrap_or_else(|_| {
+            panic!("KAPTO_TEST_AZURE_ENDPOINT isn't set: run it with `cargo xtask storage`")
+        });
+        destination(
+            "az://kapto",
+            &format!("endpoint = \"{endpoint}\"\ncredentials = {{ env = \"KAPTO_TEST_AZURE\" }}\n"),
+        )
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the Azurite emulator `cargo xtask storage` starts"]
+    async fn azure_storage_opened_as_a_destination_does_what_the_engine_relies_on() {
+        // Opened as the worker opens it.
+        let azure = azurite();
+        let opened = open(&azure, &|name| std::env::var(name).ok()).unwrap();
+        let store = opened.store();
+        crate::conformance::check(
+            store.objects,
+            store.multipart,
+            &object_store::path::Path::from("conformance"),
+            5 << 20,
+        )
+        .await;
+    }
+
+    #[tokio::test]
+    #[ignore = "needs the Azurite emulator `cargo xtask storage` starts"]
+    async fn azure_storage_refuses_a_key_that_isnt_the_accounts_and_the_check_says_so() {
+        // Another key, of the right form.
+        let other = "a2FwdG8tbm90LXRoZS1hY2NvdW50cy1rZXkta2FwdG8tbm90LXRoZS1rZXk=";
+        let env = |name: &str| match name {
+            "KAPTO_TEST_AZURE_ACCESS_KEY" => Some(other.to_owned()),
+            _ => std::env::var(name).ok(),
+        };
+        let error = crate::probe::check(&azurite(), &env).await.unwrap_err();
+        assert_eq!(error.code(), ErrorCode::UploadDenied, "{}", error.report());
+    }
 }

@@ -984,7 +984,8 @@ itself; the engine does, as `[upload]` says. `cargo xtask storage` checks
 it all against a RustFS server, the one `compose.yaml`'s `storage` profile
 starts with a bucket `kapto` for [trying uploads](../guides/try-uploads.md),
 with the network to it cut in the middle of an upload by a proxy in the
-test. Until Kapto's first release the
+test, and runs the stores' conformance suite against Azure as well, in
+the Azurite emulator beside it, opened as a destination is. Until Kapto's first release the
 schema changes in place, at version 1 and without migrations: a database
 whose tables differ from it is deleted and made again.
 

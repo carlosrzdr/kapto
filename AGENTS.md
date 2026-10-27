@@ -49,7 +49,7 @@ command (benchmarks, golden files, the demo, serve, the load generator).
 |---|---|
 | Every check required before a PR | `cargo xtask ci` · only static checks or tests: `cargo xtask ci check` · `cargo xtask ci test` |
 | The `ros2` feature, linted and tested in the ROS 2 image over each middleware | `cargo xtask ros2` |
-| Uploads against a RustFS server in Docker | `cargo xtask storage` |
+| Uploads against a RustFS server and the Azurite emulator in Docker | `cargo xtask storage` |
 | Fuzz the parsers (cargo-fuzz in Docker): one target, or every one briefly | `cargo xtask fuzz tcp_deframer` · `cargo xtask fuzz` · `cargo xtask fuzz --list` |
 | Regenerate `docs/reference/` and the UI's API types | `cargo xtask gen` |
 | Check the API for breaking changes | `cargo xtask api-diff` |

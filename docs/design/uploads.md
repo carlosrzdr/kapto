@@ -102,9 +102,15 @@ progress.
   in-memory store wrapped to fail as the tests say, and against each real
   kind of store the engine is configured with.
 - **RustFS is the S3 target for the demo and the tests**: Apache-2.0,
-  written in Rust, run from a pinned image. Every destination kind is tested
-  against a real server of its kind; AWS S3 itself is a configuration and
-  one more conformance run, done when it is needed.
+  written in Rust, run from a pinned image. Azure is tested against
+  Azurite, Microsoft's own emulator, also from a pinned image, opened as a
+  destination is. AWS S3 itself is a configuration and one more
+  conformance run, done when it is needed. Google Cloud Storage has no
+  such run: `object_store` talks to it through its XML API, and neither
+  emulator serves that as the client needs (fake-gcs-server has no
+  uploads in parts there; Google's storage-testbench answers a put
+  without the `ETag` the client reads), so only its throttling is tested,
+  against a stand-in.
 
 **The engine runs in the worker, on tokio.** Uploads are mostly idle
 connections, the one other place besides serve where async fits. The

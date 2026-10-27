@@ -69,6 +69,35 @@ services:
         && echo "bucket kapto: $$status"
         && { [ "$$status" = 200 ] || [ "$$status" = 409 ]; }
 
+  # Azure Blob Storage on this machine, Microsoft's own emulator, for the
+  # upload tests only: `cargo xtask storage` starts it beside RustFS, makes
+  # the container `kapto`, and runs the tests against it on a port of its
+  # own. It keeps nothing once stopped. The emulator's well-known account
+  # and key, in docker/storage/azure-container.js, guard nothing.
+  azurite:
+    profiles: [storage]
+    # Pinned by digest, as RustFS is.
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--inMemoryPersistence"]
+    ports:
+      - "127.0.0.1:${KAPTO_AZURITE_PORT:-10000}:10000"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "10000"]
+      interval: 1s
+      retries: 60
+
+  # Makes the container `kapto` once the emulator answers, with the Node.js
+  # its image carries; one already there is left as it is.
+  azurite-container:
+    profiles: [storage]
+    image: mcr.microsoft.com/azure-storage/azurite:3.35.0@sha256:647c63a91102a9d8e8000aab803436e1fc85fbb285e7ce830a82ee5d6661cf37
+    depends_on:
+      azurite:
+        condition: service_healthy
+    volumes:
+      - ./docker/storage/azure-container.js:/azure-container.js:ro
+    command: ["node", "/azure-container.js", "kapto"]
+
   # `kapto demo`: the synthetic robot (the sample arm and its wrist camera)
   # recorded, shown and uploaded to RustFS once the bucket is made. Its
   # episodes stay in the volume `demo-data`, beside their copies in RustFS.

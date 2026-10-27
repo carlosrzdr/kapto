@@ -1069,6 +1069,11 @@ The other work packages wait until then.
     in a package's `layout.toml` (`layout.unknown_key`) as an error, while
     serve takes it as a warning and shows the layout made from the roles.
     Proposed: a warning in the lint, as Kapto can use the package.
+14. **Google Cloud Storage's conformance.** `cargo xtask storage` runs the
+    stores' conformance suite against RustFS and Azurite but not GCS:
+    `object_store` uses GCS's XML API, which fake-gcs-server doesn't serve
+    in parts and storage-testbench answers without an `ETag`. Taken up when
+    an emulator does, or as a run against a real bucket by hand.
 13. **Xacro description folders.** A ROS description folder in the
     packages folder is made into a package only from a `.urdf`; a xacro
     one needs `--urdf` and `made_from_urdf` to expand it, hashing what it
