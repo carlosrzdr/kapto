@@ -10,10 +10,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use kapto_core::clock::monotonic_now;
-use kapto_core::{ClockSample, ErrorCode, KaptoError};
+use kapto_core::{ErrorCode, FreshClock, KaptoError, RecvTime};
 use kapto_robot::RobotModel;
 
 use crate::camera_frames::{self, CameraStats, CameraTotals};
@@ -95,8 +95,8 @@ pub struct Bridge {
     reader: TapReader,
     live: LiveRobot,
     display_interval: Duration,
-    /// When the clocks were last read together.
-    clock_read: Instant,
+    /// The monotonic and wall clocks, read together now and then.
+    clock: FreshClock,
     /// Set when the bridge stops, so watching capture and reading its
     /// frames stop too.
     stop_watching: Arc<AtomicBool>,
@@ -138,6 +138,7 @@ impl Bridge {
             age_ns,
             usize::try_from(settings.history_bytes).unwrap_or(usize::MAX),
         );
+        let live_clock = live.clock();
         let stream = FrameStream::start(
             (settings.bind, settings.stream_port, settings.ui_port),
             &opening,
@@ -167,6 +168,7 @@ impl Bridge {
                     path,
                     settings.cameras.clone(),
                     stream.photographer(),
+                    FreshClock::new(live_clock, CLOCK_EVERY),
                     Arc::clone(&stop_watching),
                 )
                 .map_err(|error| {
@@ -185,7 +187,7 @@ impl Bridge {
             reader,
             live,
             display_interval: settings.display_interval,
-            clock_read: Instant::now(),
+            clock: FreshClock::new(live_clock, CLOCK_EVERY),
             stop_watching,
             cameras,
         };
@@ -250,17 +252,13 @@ impl Bridge {
         // sleeps (the monotonic clock stops) or the time is set: read both
         // again now and then, as capture does, so receive times stay on
         // the same clock as events and the page.
-        if self.clock_read.elapsed() >= CLOCK_EVERY {
-            let clock = ClockSample::now();
-            self.live.set_clock(clock);
-            self.clock_read = Instant::now();
-        }
+        let clock = self.clock.sample();
+        self.live.set_clock(clock);
         let live = &mut self.live;
-        let offset = live.clock().offset_ns();
         let mut frame = Frame::default();
         let mut each = |sample: &_| {
             live.apply(sample);
-            frame.sample(sample, offset);
+            frame.sample(sample, &clock);
         };
         let read = match wait {
             Some(wait) => self.reader.drain_waiting(wait, &mut each),
@@ -276,11 +274,7 @@ impl Bridge {
             frame.poses(self.live.poses());
         }
         if !frame.is_empty() {
-            let utc = |mono: u64| {
-                i64::try_from(mono)
-                    .unwrap_or(i64::MAX)
-                    .saturating_add(offset)
-            };
+            let utc = |mono: u64| clock.to_utc_ns(RecvTime::from_nanos(mono));
             let sent = utc(monotonic_now().as_nanos());
             let received = moved.map_or(i64::MIN, utc);
             let (frame, record) = frame.finish(received, sent);

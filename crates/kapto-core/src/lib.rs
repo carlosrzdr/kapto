@@ -15,7 +15,7 @@ pub mod simulated;
 pub mod stream;
 pub mod time;
 
-pub use clock::{ClockMap, ClockSample, ClockStep};
+pub use clock::{ClockMap, ClockSample, ClockStep, FreshClock};
 pub use episode::EpisodeId;
 pub use error::{ErrorCode, KaptoError, ResultExt};
 pub use hex::hex;

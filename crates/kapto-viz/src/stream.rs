@@ -30,6 +30,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kapto_capture::tap::wire::TapSample;
+use kapto_core::{ClockSample, RecvTime};
 use kapto_robot::Transform;
 use serde::{Deserialize, Serialize};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -150,13 +151,9 @@ impl Frame {
         self.record.poses = Some(poses.iter().map(pose).collect());
     }
 
-    /// Adds `sample`'s extremes; `offset_ns` maps its receive times to UTC.
-    pub fn sample(&mut self, sample: &TapSample, offset_ns: i64) {
-        let utc = |mono: u64| {
-            i64::try_from(mono)
-                .unwrap_or(i64::MAX)
-                .saturating_add(offset_ns)
-        };
+    /// Adds `sample`'s extremes; `clock` maps its receive times to UTC.
+    pub fn sample(&mut self, sample: &TapSample, clock: &ClockSample) {
+        let utc = |mono: u64| clock.to_utc_ns(RecvTime::from_nanos(mono));
         let newest_utc_ns = utc(sample.recv_time_ns);
         self.record.samples.push(SampleRecord {
             stream: sample.stream,

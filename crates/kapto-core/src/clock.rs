@@ -74,6 +74,42 @@ impl ClockSample {
     pub fn offset_ns(&self) -> i64 {
         self.utc_ns - mono_i64(self.mono)
     }
+
+    /// `mono`, a time on the monotonic clock, as UTC nanoseconds by this
+    /// sample's offset.
+    #[must_use]
+    pub fn to_utc_ns(&self, mono: RecvTime) -> i64 {
+        mono_i64(mono).saturating_add(self.offset_ns())
+    }
+}
+
+/// Both clocks read together again whenever `every` has passed, for a
+/// process that maps receive times to UTC as they come rather than once
+/// per episode: the wall clock moves against the monotonic one when the
+/// machine sleeps (the monotonic clock stops) or the time is set.
+#[derive(Clone, Copy, Debug)]
+pub struct FreshClock {
+    sample: ClockSample,
+    every: Duration,
+}
+
+impl FreshClock {
+    /// Starting from `sample`, read again once `every` has passed since it.
+    #[must_use]
+    pub fn new(sample: ClockSample, every: Duration) -> Self {
+        Self { sample, every }
+    }
+
+    /// The clocks as last read, read again first if `every` has passed.
+    pub fn sample(&mut self) -> ClockSample {
+        let since = monotonic_now()
+            .as_nanos()
+            .saturating_sub(self.sample.mono.as_nanos());
+        if Duration::from_nanos(since) >= self.every {
+            self.sample = ClockSample::now();
+        }
+        self.sample
+    }
 }
 
 /// The monotonic clock counts from boot, so it fits in an `i64` for about
@@ -159,6 +195,35 @@ mod tests {
     use super::*;
 
     const SECOND: i64 = 1_000_000_000;
+
+    #[test]
+    fn a_fresh_clock_is_read_again_once_its_interval_has_passed_and_not_before() {
+        // Read an hour before the wall clock moved an hour on, as across a
+        // suspend, and only just now on the monotonic clock.
+        let now = ClockSample::now();
+        let stale = ClockSample {
+            utc_ns: now.utc_ns - 3_600 * SECOND,
+            ..now
+        };
+        let mut clock = FreshClock::new(stale, Duration::from_secs(60));
+        assert_eq!(clock.sample(), stale, "read again too soon");
+        // Read a minute ago on the monotonic clock: read again.
+        let old = ClockSample {
+            mono: RecvTime::from_nanos(now.mono.as_nanos().saturating_sub(61 * 1_000_000_000)),
+            ..stale
+        };
+        let mut clock = FreshClock::new(old, Duration::from_secs(60));
+        let read = clock.sample();
+        assert!(
+            (read.offset_ns() - now.offset_ns()).abs() < SECOND,
+            "{read:?}"
+        );
+        assert_eq!(
+            read.to_utc_ns(read.mono),
+            read.utc_ns,
+            "a sample maps its own monotonic time to its wall time"
+        );
+    }
 
     fn sample(mono_s: u64, utc_ns: i64) -> ClockSample {
         ClockSample {

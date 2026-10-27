@@ -407,7 +407,12 @@ fn a_frame_reads_back_as_the_specification_says() {
     sample.messages = 3;
     sample.minimums = vec![0.25, -2.0];
     sample.maximums = vec![0.75, -1.0];
-    frame.sample(&sample, 1_000_000);
+    let clock = ClockSample {
+        mono: kapto_core::RecvTime::from_nanos(0),
+        utc_ns: 1_000_000,
+        uncertainty: std::time::Duration::ZERO,
+    };
+    frame.sample(&sample, &clock);
     let (bytes, record) = frame.finish(i64::MIN, 9_000_000);
     let read = read_frame(&bytes);
     assert_eq!(record.received_utc_ns, 1_002_000, "kept as it was sent");

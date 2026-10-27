@@ -26,12 +26,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use kapto_capture::tap::frames::{HEADER, read_header, wanted_record};
 use kapto_config::MAX_MESSAGE_BYTES;
-use kapto_core::ClockSample;
 use kapto_core::clock::monotonic_now;
+use kapto_core::{ClockSample, FreshClock, RecvTime};
 
 use crate::picture::{CameraKind, PictureFormat, Pictures};
 use crate::stream::{Counted, Photographer, picture_message};
@@ -40,8 +40,6 @@ use kapto_capture::tap::prepare_socket_path;
 /// How often the thread looks whether the bridge is stopping, while it
 /// waits for capture to connect or to send.
 const POLL: Duration = Duration::from_millis(100);
-/// How often the monotonic and wall clocks are read together again.
-const CLOCK_EVERY: Duration = Duration::from_secs(1);
 /// The longest a camera's next frame is expected after its last: a camera
 /// slower than this is wanted as if its next frame came then.
 const LONGEST_EXPECTED: Duration = Duration::from_secs(1);
@@ -92,7 +90,8 @@ impl CameraStats {
 
 /// Listens on `path` for capture's frames of `cameras`, each a stream's
 /// position and how its frames are laid out, and hands their pictures to
-/// `photographer` until `stop` is set.
+/// `photographer`, their receive times mapped to UTC by `clock`, until
+/// `stop` is set.
 ///
 /// # Errors
 ///
@@ -102,6 +101,7 @@ pub fn listen(
     path: &Path,
     cameras: Vec<(u16, CameraKind)>,
     photographer: Photographer,
+    clock: FreshClock,
     stop: Arc<AtomicBool>,
 ) -> io::Result<Arc<CameraStats>> {
     prepare_socket_path(path, "viewer.frame_socket")?;
@@ -115,8 +115,7 @@ pub fn listen(
         pictures: Pictures::default(),
         buffer: Vec::new(),
         told: Vec::new(),
-        clock: ClockSample::now(),
-        clock_read: Instant::now(),
+        clock,
         stats: Arc::clone(&stats),
         stop,
         path: path.to_path_buf(),
@@ -139,8 +138,10 @@ struct Reader {
     /// How often this connection's capture was last told the bridge wants
     /// each camera's frames, in the order of `cameras`.
     told: Vec<Option<Duration>>,
-    clock: ClockSample,
-    clock_read: Instant,
+    /// Maps receive times to UTC, read again before each frame once it
+    /// has grown old: whether the frame is shown or only kept for looking
+    /// back.
+    clock: FreshClock,
     stats: Arc<CameraStats>,
     stop: Arc<AtomicBool>,
     path: PathBuf,
@@ -200,7 +201,8 @@ impl Reader {
             if read {
                 self.stats.frames.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(frame.stream, Counted::Read);
-                self.hand(frame.stream, kind, frame.recv_time.as_nanos(), &buffer);
+                let clock = self.clock.sample();
+                self.hand(frame.stream, kind, (frame.recv_time, clock), &buffer);
             }
             self.buffer = buffer;
             if !read || !self.tell(&mut connection) {
@@ -232,9 +234,16 @@ impl Reader {
     /// compressed one always, as passing it on costs nothing; a raw one only
     /// if a page's share wants its picture, as encoding it is costly, and
     /// for looking back, if one is due, made small from its pixels.
-    fn hand(&mut self, stream: u16, kind: CameraKind, recv_time_ns: u64, frame: &[u8]) {
+    fn hand(
+        &mut self,
+        stream: u16,
+        kind: CameraKind,
+        (recv_time, clock): (RecvTime, ClockSample),
+        frame: &[u8],
+    ) {
+        let recv_time_ns = recv_time.as_nanos();
         if !matches!(kind, CameraKind::Raw { .. } | CameraKind::Image) {
-            self.show(stream, kind, recv_time_ns, frame);
+            self.show(stream, kind, (recv_time, clock), frame);
             return;
         }
         // Its next frame is expected as long after as this one came after
@@ -243,13 +252,11 @@ impl Reader {
         let ahead = last.map_or(Duration::ZERO, |last| {
             Duration::from_nanos(recv_time_ns.saturating_sub(last)).min(LONGEST_EXPECTED)
         });
-        let received = i64::try_from(recv_time_ns)
-            .unwrap_or(i64::MAX)
-            .saturating_add(self.clock.offset_ns());
+        let received = clock.to_utc_ns(recv_time);
         let page = self.photographer.page_wants(stream, ahead);
         let look_back = self.photographer.look_back_due(stream, received);
         if page {
-            self.show(stream, kind, recv_time_ns, frame);
+            self.show(stream, kind, (recv_time, clock), frame);
         }
         let Some(width) = look_back else {
             if !page {
@@ -302,32 +309,26 @@ impl Reader {
     }
 
     /// Hands the picture in `frame`, camera `stream`'s received at
-    /// `recv_time_ns` of the monotonic clock, to the pages, or tells them
-    /// why it can't be shown.
-    fn show(&mut self, stream: u16, kind: CameraKind, recv_time_ns: u64, frame: &[u8]) {
-        // The wall clock moves against the monotonic one when the machine
-        // sleeps or the time is set, so they are read together now and then.
-        if self.clock_read.elapsed() >= CLOCK_EVERY {
-            self.clock = ClockSample::now();
-            self.clock_read = Instant::now();
-        }
-        let offset = self.clock.offset_ns();
-        let utc = |mono: u64| {
-            i64::try_from(mono)
-                .unwrap_or(i64::MAX)
-                .saturating_add(offset)
-        };
+    /// `recv_time` of the monotonic clock, which `clock` maps to UTC, to the
+    /// pages, or tells them why it can't be shown.
+    fn show(
+        &mut self,
+        stream: u16,
+        kind: CameraKind,
+        (recv_time, clock): (RecvTime, ClockSample),
+        frame: &[u8],
+    ) {
+        let received = clock.to_utc_ns(recv_time);
         let shown_width = self.photographer.shown_width(stream);
         match self.pictures.picture_within(&kind, frame, shown_width) {
             Ok(picture) => {
-                let sent = utc(monotonic_now().as_nanos());
-                let message = picture_message(stream, &picture, utc(recv_time_ns), sent);
+                let sent = clock.to_utc_ns(monotonic_now());
+                let message = picture_message(stream, &picture, received, sent);
                 self.photographer.picture(stream, &message);
                 // A PNG isn't kept: cameras send JPEG. A raw picture is
                 // kept made small from its pixels instead.
                 if picture.format == PictureFormat::Jpeg && picture.size.is_none() {
-                    self.photographer
-                        .remember(stream, utc(recv_time_ns), picture.bytes);
+                    self.photographer.remember(stream, received, picture.bytes);
                 }
                 self.photographer.unshown(stream, None);
                 self.stats.shown.fetch_add(1, Ordering::Relaxed);

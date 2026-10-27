@@ -70,6 +70,16 @@ fn bridge_keeping(
     share: PageShare,
     every: Duration,
 ) -> (Bridge, BridgeSettings, Capture) {
+    bridge_of(folder, share, every, arm7())
+}
+
+/// The same, for `robot` moved by `live`.
+fn bridge_of(
+    folder: &Path,
+    share: PageShare,
+    every: Duration,
+    (robot, live): (RobotModel, LiveRobot),
+) -> (Bridge, BridgeSettings, Capture) {
     let port = TcpListener::bind((LOCALHOST, 0))
         .unwrap()
         .local_addr()
@@ -80,7 +90,6 @@ fn bridge_keeping(
     settings.cameras = vec![(1, CameraKind::CompressedImage), (2, CameraKind::Image)];
     settings.page_share = share;
     settings.camera_history.every = every;
-    let (robot, live) = arm7();
     let bridge = Bridge::start(&settings, &robot, live, &Plots::new(&[])).unwrap();
     let capture = Capture::new(&folder.join("frames.sock"));
     (bridge, settings, capture)
@@ -681,6 +690,54 @@ fn a_page_is_told_what_the_bridge_did_with_each_cameras_frames_and_its_pictures(
     assert_eq!(
         [number(&compressed["unshown"]), number(&raw["unshown"])],
         [0, 0]
+    );
+    drop(bridge);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_raw_camera_kept_for_looking_back_with_no_page_open_follows_the_wall_clock_once_it_moved() {
+    let folder = scratch("bridge-pictures-clock");
+    // The clocks read before the machine slept for an hour: the wall clock
+    // has since moved an hour further than the monotonic one.
+    let (robot, mut live) = arm7();
+    let now = ClockSample::now();
+    let hour: i64 = 3_600_000_000_000;
+    live.set_clock(ClockSample {
+        utc_ns: now.utc_ns - hour,
+        ..now
+    });
+    let (bridge, settings, mut capture) = bridge_of(
+        &folder,
+        PageShare::default(),
+        CameraHistorySettings::default().every,
+        (robot, live),
+    );
+    // Read again within a second, though no page draws the raw camera and
+    // its frame is only kept for looking back.
+    std::thread::sleep(Duration::from_millis(1100));
+    capture.send(2, &a_wide_raw_frame(1));
+    until_read(&bridge, 1);
+    let (mut page, _) = watch(settings.stream_port);
+    page.send(Message::text(format!(
+        r#"{{"picture":{{"id":1,"stream":2,"at":{}}}}}"#,
+        i64::MAX
+    )))
+    .unwrap();
+    let received = loop {
+        if let Message::Binary(answer) = page.read().unwrap()
+            && answer.starts_with(LOOKED_BACK_MAGIC)
+        {
+            break i64::from_le_bytes(answer[20..28].try_into().unwrap());
+        }
+    };
+    // Received a tenth of a second into the monotonic clock, on today's
+    // offset, not an hour behind it.
+    let expected = 100_000_000 + ClockSample::now().offset_ns();
+    assert!(
+        (received - expected).abs() < 5_000_000_000,
+        "{} ns off",
+        received - expected
     );
     drop(bridge);
     std::fs::remove_dir_all(folder).unwrap();
