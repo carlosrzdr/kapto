@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 
 use crate::api::ApiState;
@@ -29,17 +29,41 @@ pub fn built() -> bool {
 }
 
 /// The policy for the UI's pages. The live view reads the bridge's stream
-/// on its own port, on whichever host the page was reached by.
-fn content_security_policy(stream_port: u16) -> String {
+/// on its own port, on the host the page was reached by (`host`, from the
+/// request). A policy can't name an IPv6 address, nor a host it wasn't
+/// given, so then any host is allowed on that port.
+fn content_security_policy(stream_port: u16, host: Option<&str>) -> String {
+    let host = host.unwrap_or("*");
     format!(
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
-         font-src 'self'; connect-src 'self' ws://*:{stream_port} wss://*:{stream_port}; \
+         font-src 'self'; connect-src 'self' ws://{host}:{stream_port} wss://{host}:{stream_port}; \
          base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     )
 }
 
+/// The host the page was reached by, without its port, if a policy can name
+/// it: a name or an IPv4 address, from the `Host` header or the request's
+/// authority.
+fn page_host<'a>(headers: &'a HeaderMap, uri: &'a Uri) -> Option<&'a str> {
+    let authority = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+        .or_else(|| uri.authority().map(axum::http::uri::Authority::as_str))?;
+    let host = crate::api::host::without_port(authority);
+    let nameable = !host.is_empty()
+        && host
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.');
+    nameable.then_some(host)
+}
+
 /// Serves the UI's file at the request's path; `/` is its `index.html`.
-pub(crate) async fn file(State(state): State<Arc<ApiState>>, method: Method, uri: Uri) -> Response {
+pub(crate) async fn file(
+    State(state): State<Arc<ApiState>>,
+    method: Method,
+    uri: Uri,
+    request_headers: HeaderMap,
+) -> Response {
     if method != Method::GET && method != Method::HEAD {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
@@ -79,7 +103,10 @@ pub(crate) async fn file(State(state): State<Arc<ApiState>>, method: Method, uri
         "no-cache"
     };
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-    if let Ok(policy) = HeaderValue::from_str(&content_security_policy(state.viewer_stream_port)) {
+    let host = page_host(&request_headers, &uri);
+    if let Ok(policy) =
+        HeaderValue::from_str(&content_security_policy(state.viewer_stream_port, host))
+    {
         headers.insert(header::CONTENT_SECURITY_POLICY, policy);
     }
     response

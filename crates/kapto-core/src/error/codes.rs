@@ -186,7 +186,7 @@ error_codes! {
     /// the packages folder holds several packages.
     ConfigRobotAmbiguous = "config.robot_ambiguous" {
         summary: "Which robot to serve isn't clear",
-        remedy: "Give the robot one way: a package's ID or folder with `--package` or `KAPTO_ROBOT`, or its three files with `--robot`, `--streams` and `--mapping`. `kapto package list` lists the packages in `paths.packages`.",
+        remedy: "Give the robot one way: a package's ID or folder with `--package` or `KAPTO_ROBOT`, a URDF with `--urdf` or `KAPTO_URDF`, or its three files with `--robot`, `--streams` and `--mapping`. `kapto package list` lists the packages in `paths.packages`.",
     }
 
     /// A robot package's `msg/` folder has a ROS 2 message type's `.msg`

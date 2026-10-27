@@ -575,3 +575,28 @@ fn capture_is_told_how_often_each_camera_is_wanted_as_pages_open_and_close() {
     drop(bridge);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_page_connecting_after_every_page_closed_waits_for_a_raw_cameras_next_frame() {
+    let folder = scratch("bridge-pictures-stale");
+    let (bridge, settings, mut capture) = bridge(&folder);
+    let _ = [capture.wanted(), capture.wanted()];
+    let (mut page, _) = watch(settings.stream_port);
+    let _ = [capture.wanted(), capture.wanted()];
+    capture.send(2, &a_raw_frame(1));
+    assert_eq!(next_picture(&mut page).size, (16, 8));
+    // Once the page has gone, the raw camera's frames aren't made into
+    // pictures, so the one it was shown grows old.
+    drop(page);
+    let _ = [capture.wanted(), capture.wanted()];
+    capture.send(2, &a_wide_raw_frame(2));
+    until_read(&bridge, 2);
+
+    // The next page is shown the frame after it connects, not the old one.
+    let (mut page, _) = watch(settings.stream_port);
+    let _ = [capture.wanted(), capture.wanted()];
+    capture.send(2, &a_wide_raw_frame(3));
+    assert_eq!(next_picture(&mut page).size, (1280, 8));
+    drop(bridge);
+    std::fs::remove_dir_all(folder).unwrap();
+}

@@ -753,6 +753,11 @@ fn a_robot_given_two_ways_or_not_at_all_among_several_packages_is_reported_and_s
     let several = without_robot(&folder.join("several"), &packages, &[], &[]);
     assert!(several.starts_with("config.robot_ambiguous: "), "{several}");
     assert!(several.contains("2 packages: arm7, arm7_left"), "{several}");
+    // The remedy names every way a robot can be given.
+    let remedy = kapto_core::ErrorCode::ConfigRobotAmbiguous.remedy();
+    for way in ["`--package`", "`--urdf`", "`--robot`"] {
+        assert!(remedy.contains(way), "{way}: {remedy}");
+    }
     // A package that isn't there, by ID.
     let unknown = without_robot(
         &folder.join("unknown"),
@@ -908,4 +913,8 @@ fn a_ros_2_robot_is_reported_as_needing_kapto_built_with_ros_2_where_this_one_is
         &[],
     );
     assert!(said.starts_with("transport.ros2.not_built: "), "{said}");
+    assert!(
+        said.contains("declared in its package's `streams.toml`"),
+        "{said}"
+    );
 }

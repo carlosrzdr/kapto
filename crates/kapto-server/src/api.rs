@@ -16,7 +16,7 @@
 mod capture;
 mod episodes;
 mod events;
-mod host;
+pub(crate) mod host;
 mod profiles;
 mod replay;
 mod robot;

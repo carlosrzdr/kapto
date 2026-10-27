@@ -262,7 +262,8 @@ struct Shared {
     latest: Arc<Mutex<Option<Bytes>>>,
     history: Arc<Mutex<History>>,
     refused: Arc<AtomicU64>,
-    /// Each camera's newest picture, sent to each page as it connects, and
+    /// Each camera's newest picture while a page is connected, sent to each
+    /// page as it connects, and
     /// why a camera isn't shown, if it isn't: locked before `pages` when
     /// both are.
     cameras: Arc<Mutex<Cameras>>,
@@ -773,7 +774,16 @@ fn serve_page(
     );
     // Gone now, not when a frame next finds it gone: capture is told at
     // once that its cameras' frames are wanted less often.
-    lock(&shared.pages).retain(|page| !Arc::ptr_eq(&page.pictures, &pictures));
+    let mut cameras = lock(&shared.cameras);
+    let mut pages = lock(&shared.pages);
+    pages.retain(|page| !Arc::ptr_eq(&page.pictures, &pictures));
+    // With no page left, a raw camera's frames are no longer made into
+    // pictures, so its newest would grow old: the next page waits for the
+    // next frame rather than being shown one from when this page was open.
+    if pages.is_empty() {
+        cameras.newest.clear();
+    }
+    drop((pages, cameras));
     let _ = socket.close(None);
     Ok(())
 }

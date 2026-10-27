@@ -52,7 +52,7 @@ fn is_this_machine(host: &str) -> bool {
 }
 
 /// The host without its port; an IPv6 address keeps its brackets.
-pub(super) fn without_port(host: &str) -> &str {
+pub(crate) fn without_port(host: &str) -> &str {
     if host.starts_with('[') {
         return host.find(']').map_or(host, |end| &host[..=end]);
     }

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { LayoutInput, NamedLayoutInput, NamedLayouts, ViewLayout } from "../api-types";
+import type { LayoutInput, NamedLayoutInput, NamedLayouts, PanelView, ViewLayout } from "../api-types";
 import { type LayoutApi, PACKAGE, PackageLayouts, type ShownMemory } from "./layout-list.svelte";
 import { canonical, offerMemory, offersEpisode, packageSeen, sameLayout } from "./layout-offer";
 
@@ -49,6 +49,15 @@ describe("two layouts compared as parsed", () => {
     expect(sameLayout(base, { ...base, columns: [{ ...base.columns[0]!, width: 2 }] })).toBe(false);
     const titled = { source: "package", columns: [{ width: 1, panels: [panel("robot", { title: "Arm" }), panel("events")] }] };
     expect(sameLayout(base, titled)).toBe(false);
+  });
+
+  it("differ by where a robot panel looks from, and not by the order its viewpoint's keys came in", () => {
+    const from = (view: PanelView | null) => ({ source: "package", columns: [{ width: 1, panels: [panel("robot", { view })] }] }) as ViewLayout;
+    expect(sameLayout(from(null), from("side"))).toBe(false);
+    expect(sameLayout(from("side"), from("top"))).toBe(false);
+    expect(sameLayout(from({ at: [0, 0, 0.5], from: [2, 0, 1] }), from({ from: [2, 0, 1], at: [0, 0, 0.5] }))).toBe(true);
+    expect(sameLayout(from({ at: [0, 0, 0.5], from: [2, 0, 1] }), from({ at: [0, 0, 0.5], from: [2, 1, 1] }))).toBe(false);
+    expect(sameLayout(from(null), view("package", "robot"))).toBe(true);
   });
 });
 

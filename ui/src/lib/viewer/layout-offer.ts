@@ -2,7 +2,7 @@
 // package's own when it has changed since this browser last saw it, and
 // the one an episode was recorded with when it isn't the one shown.
 
-import type { LayoutInput, ViewLayout } from "../api-types";
+import type { LayoutInput, PanelView, ViewLayout } from "../api-types";
 
 /** A layout's columns and panels, without where it comes from or what a package lacks of it. */
 type Arranged = LayoutInput | ViewLayout;
@@ -11,16 +11,30 @@ type Arranged = LayoutInput | ViewLayout;
  * `layout` as one line of text, the same for two layouts that arrange the
  * view the same: the columns and panels the server parsed, so the file's
  * spacing and comments are already gone, with keys in one order, an
- * absent title, stream or fields as an empty one, and neither `source` nor
- * `missing`, which say where it comes from and what a package lacks of it.
+ * absent title, stream, fields or robot viewpoint as an empty one, and
+ * neither `source` nor `missing`, which say where it comes from and what a
+ * package lacks of it.
  */
 export function canonical(layout: Arranged): string {
   return JSON.stringify(
     layout.columns.map((column) => [
       column.width,
-      column.panels.map((panel) => [panel.kind, panel.height, panel.stream ?? null, panel.fields ?? [], panel.title || null]),
+      column.panels.map((panel) => [
+        panel.kind,
+        panel.height,
+        panel.stream ?? null,
+        panel.fields ?? [],
+        panel.title || null,
+        viewpoint(panel.view),
+      ]),
     ]),
   );
+}
+
+/** A robot panel's viewpoint with its keys in one order; none as `null`. */
+function viewpoint(view: PanelView | null | undefined): string | [number[], number[]] | null {
+  if (!view) return null;
+  return typeof view === "string" ? view : [view.at, view.from];
 }
 
 /** Whether `a` and `b` arrange the view the same. */

@@ -94,6 +94,57 @@ async fn the_ui_page_may_only_reach_its_own_origin_and_the_live_stream_and_frame
     assert_eq!(cache, "no-cache");
 }
 
+/// The policy the UI's page is sent with when reached as `host`, from an
+/// API listening on the network.
+async fn policy_for_host(host: &str) -> String {
+    let folder = scratch("ui-host");
+    let request = HttpRequest::builder()
+        .uri("/")
+        .header(header::HOST, host)
+        .body(Body::empty())
+        .unwrap();
+    let response = router(ApiState {
+        bind: IpAddr::from([0, 0, 0, 0]),
+        ..state(&folder)
+    })
+    .oneshot(request)
+    .await
+    .unwrap();
+    response.headers()["content-security-policy"]
+        .to_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn the_live_stream_may_only_be_reached_on_the_host_the_page_was_reached_by() {
+    for (host, allowed) in [
+        (
+            "robot.local:8080",
+            "ws://robot.local:9877 wss://robot.local:9877;",
+        ),
+        (
+            "192.168.1.20:8080",
+            "ws://192.168.1.20:9877 wss://192.168.1.20:9877;",
+        ),
+        ("robot", "ws://robot:9877 wss://robot:9877;"),
+        (
+            "localhost:7700",
+            "ws://localhost:9877 wss://localhost:9877;",
+        ),
+        // A policy can't name an IPv6 address: any host, on the port alone.
+        ("[::1]:8080", "ws://*:9877 wss://*:9877;"),
+        // Nor anything that isn't a host name.
+        ("robot; script-src *", "ws://*:9877 wss://*:9877;"),
+    ] {
+        let policy = policy_for_host(host).await;
+        assert!(
+            policy.contains(&format!("connect-src 'self' {allowed}")),
+            "{host}: {policy}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn files_the_ui_doesnt_have_are_not_found_and_only_reading_is_allowed() {
     let folder = scratch("ui-missing");

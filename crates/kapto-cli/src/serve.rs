@@ -217,7 +217,8 @@ fn receivable(declarations: &[StreamDeclaration]) -> Outcome<()> {
     }
     Err(vec![
         KaptoError::new(ErrorCode::TransportRos2NotBuilt).detail(format!(
-            "{topics} of the streams are ROS 2 topics, which this Kapto can't subscribe to"
+            "{topics} of the streams are ROS 2 topics, which this Kapto can't subscribe to; \
+             or have the robot send them over UDP or TCP, declared in its package's `streams.toml`"
         )),
     ])
 }
