@@ -6,6 +6,7 @@
 
   import {
     ApiFailure,
+    failureText,
     getCameraFrames,
     getCameraPicture,
     getMesh,
@@ -354,7 +355,7 @@
   }
 
   function sayUnshown(index: number, error: unknown) {
-    const why = error instanceof Error ? error.message : String(error);
+    const why = failureText(error);
     replayShown = replayShown.map((each) => (each.stream === index ? { ...each, unshown: why } : each));
   }
 
@@ -397,7 +398,7 @@
         .catch((error: unknown) => {
           // Not asked for again until the moment shown moves to another frame.
           replayShown = replayShown.map((each) =>
-            each.stream === index ? { ...each, unshown: error instanceof Error ? error.message : String(error), frame } : each,
+            each.stream === index ? { ...each, unshown: failureText(error), frame } : each,
           );
         })
         .finally(() => {
@@ -982,13 +983,13 @@
     const index = placed.findIndex((each) => each.id === changed.id);
     placed = index < 0 ? [...placed, changed] : placed.map((each) => (each.id === changed.id ? changed : each));
     showEnvironment(placed);
-    store.put(changed).catch((error: unknown) => (environmentProblem = `Not kept in this browser: ${String(error)}`));
+    store.put(changed).catch((error: unknown) => (environmentProblem = `Not kept in this browser: ${failureText(error)}`));
   }
 
   function removePlaced(id: string) {
     placed = placed.filter((each) => each.id !== id);
     showEnvironment(placed);
-    store.remove(id).catch((error: unknown) => (environmentProblem = `Not removed from this browser: ${String(error)}`));
+    store.remove(id).catch((error: unknown) => (environmentProblem = `Not removed from this browser: ${failureText(error)}`));
   }
 
   function knowKinds(kinds: VocabularyKind[]) {
@@ -1460,7 +1461,7 @@
             drawn = built.size;
             dirty = true;
           })
-          .catch((error: unknown) => (environmentProblem = `${each.name} couldn't be shown: ${String(error)}`));
+          .catch((error: unknown) => (environmentProblem = `${each.name} couldn't be shown: ${failureText(error)}`));
       }
       drawn = built.size;
       dirty = true;
@@ -1471,7 +1472,7 @@
         placed = kept;
         showEnvironment(placed);
       })
-      .catch((error: unknown) => (environmentProblem = `What this browser kept couldn't be read: ${String(error)}`));
+      .catch((error: unknown) => (environmentProblem = `What this browser kept couldn't be read: ${failureText(error)}`));
 
     let robot: Robot | null = null;
     let pending: Float32Array | null = null;
@@ -1788,7 +1789,7 @@
             said = "Waiting for the robot…";
           }
         })
-        .catch((error: unknown) => (said = `The robot couldn't be loaded: ${String(error)}`));
+        .catch((error: unknown) => (said = `The robot couldn't be loaded: ${failureText(error)}`));
     };
     drawRobotOf(replay?.id ?? null);
 

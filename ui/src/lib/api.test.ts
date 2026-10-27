@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiFailure,
   checkVersion,
+  failureText,
   getEpisodes,
+  getMesh,
   getReplayMesh,
   getReplayScene,
   getReplayWindow,
@@ -181,5 +183,49 @@ describe("api", () => {
     vi.advanceTimersByTime(10_000);
     expect(sockets).toHaveLength(2);
     vi.useRealTimers();
+  });
+
+  it("fails a picture or a mesh not answered, or answered too slowly, with its cause code as any other request", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
+    const unreachable = await getMesh(3).catch((error: unknown) => error);
+    expect((unreachable as ApiFailure).code).toBe("ui.server_unreachable");
+    expect((unreachable as ApiFailure).remedy).toMatch(/kapto serve/);
+
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_path: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+          }),
+      ),
+    );
+    const pending = getMesh(3).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    expect(((await pending) as ApiFailure).code).toBe("ui.server_slow");
+    vi.useRealTimers();
+
+    // A refusal keeps the API's own cause; an answer that isn't one says so.
+    answer(404, { code: "viewer.mesh_unknown", message: "No mesh 3", remedy: "Reload the page." });
+    expect(((await getMesh(3).catch((error: unknown) => error)) as ApiFailure).code).toBe("viewer.mesh_unknown");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("gateway", { status: 502 })));
+    expect(((await getMesh(3).catch((error: unknown) => error)) as ApiFailure).code).toBe("ui.unexpected_response");
+    // A success is the bytes as sent.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(new Uint8Array([1, 2, 3]))));
+    expect(new Uint8Array(await getMesh(3))).toEqual(new Uint8Array([1, 2, 3]));
+  });
+
+  it("says a failure in words: the API's with what to do, anything else by its message", () => {
+    const failure = new ApiFailure({
+      code: "ui.server_unreachable",
+      message: "Kapto doesn't answer: connection refused (os error 111)",
+      remedy: "Check that `kapto serve` is running, then reload the page.",
+    });
+    expect(failureText(failure)).toBe(
+      "Kapto doesn't answer: connection refused. Check that `kapto serve` is running, then reload the page.",
+    );
+    expect(failureText(new DOMException("The quota was exceeded", "QuotaExceededError"))).toBe("The quota was exceeded");
+    expect(failureText("gone")).toBe("gone");
   });
 });

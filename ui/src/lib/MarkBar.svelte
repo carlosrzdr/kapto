@@ -2,10 +2,9 @@
   import Choice from "./controls/Choice.svelte";
   import { onMount } from "svelte";
 
-  import { ApiFailure, getEventKinds, sendEvent } from "./api";
+  import { failureText, getEventKinds, sendEvent } from "./api";
   import { TYPING } from "./keys";
   import type { EventSent, SendEvent, VocabularyKind } from "./api-types";
-  import { sentence } from "./format";
 
   interface Props {
     /** The kinds that may be sent, once known; read from the API if not given. */
@@ -60,7 +59,7 @@
       said = sent.episode ? `Marked the ${what}` : `Noted the ${what}; not recording, so not kept`;
       failed = false;
     } catch (error) {
-      said = error instanceof ApiFailure ? `${sentence(error.message)} ${error.remedy}` : String(error);
+      said = failureText(error);
       failed = true;
     } finally {
       sending = false;

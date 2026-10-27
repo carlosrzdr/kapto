@@ -42,6 +42,7 @@ import {
   type UploadsRetried,
   type Version,
 } from "./api-types";
+import { plain, sentence } from "./format";
 
 /** A request the API refused or couldn't answer, with its cause. */
 export class ApiFailure extends Error {
@@ -57,20 +58,43 @@ export class ApiFailure extends Error {
 }
 
 /**
+ * What went wrong, in words: a failure of the API's as a sentence and what
+ * to do about it, anything else by its message.
+ */
+export function failureText(error: unknown): string {
+  if (error instanceof ApiFailure) {
+    return `${sentence(plain(error.message))} ${error.remedy}`;
+  }
+  // Not only an `Error`: a browser store's `DOMException` too.
+  const message = typeof error === "object" && error !== null && "message" in error ? error.message : null;
+  return typeof message === "string" ? plain(message) : String(error);
+}
+
+/**
  * How long a request may go unanswered before it fails. A request that
  * never ends would otherwise hold the page's place in the browser's few
  * connections to Kapto, and what waits on it, for good.
  */
 export const REQUEST_TIMEOUT_MS = 15_000;
 
-async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
+/**
+ * The answer to `path`, read by `read` once it is a success, or the API's
+ * error: a request unanswered or answered too slowly, or answered with an
+ * error, fails with its cause code, whatever is read.
+ */
+async function answered<T>(
+  path: string,
+  init: RequestInit | undefined,
+  timeoutMs: number,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), timeoutMs);
   let response: Response;
   let body: unknown;
   try {
     response = await fetch(path, { ...init, signal: abort.signal });
-    body = await response.json().catch(() => null);
+    body = response.ok ? await read(response) : await response.json().catch(() => null);
   } catch (error) {
     throw new ApiFailure(
       abort.signal.aborted
@@ -100,6 +124,11 @@ async function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_
     );
   }
   return body as T;
+}
+
+/** The JSON answer to `path`, `null` if it has none. */
+function request<T>(path: string, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
+  return answered(path, init, timeoutMs, (response) => response.json().catch(() => null) as Promise<T>);
 }
 
 function isApiError(body: unknown): body is ApiError {
@@ -142,24 +171,9 @@ export const getRobot = (): Promise<RobotOverview> => request<RobotOverview>("/a
 /** The robot as the page draws it: its links and their shapes. */
 export const getRobotScene = (): Promise<RobotScene> => request<RobotScene>("/api/robot/scene");
 
-/** The binary answer to `path`, failing with the API's error if it has one. */
-async function binary(path: string): Promise<ArrayBuffer> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), REQUEST_TIMEOUT_MS);
-  try {
-    const response = await fetch(path, { signal: abort.signal });
-    if (!response.ok) {
-      const body: unknown = await response.json().catch(() => null);
-      throw new ApiFailure(
-        isApiError(body)
-          ? body
-          : { code: "ui.unexpected_response", message: `${path} answered ${response.status}`, remedy: "Reload the page." },
-      );
-    }
-    return await response.arrayBuffer();
-  } finally {
-    clearTimeout(timer);
-  }
+/** The binary answer to `path`. */
+function binary(path: string): Promise<ArrayBuffer> {
+  return answered(path, undefined, REQUEST_TIMEOUT_MS, (response) => response.arrayBuffer());
 }
 
 /** One of the scene's meshes, in its binary form (see `viewer/mesh.ts`). */

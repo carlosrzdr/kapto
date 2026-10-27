@@ -8,13 +8,13 @@ import {
   createLayout,
   deleteLayout,
   exportLayout,
+  failureText,
   getLayouts,
   importLayout,
   renameLayout,
   writeLayout,
 } from "../api";
 import type { LayoutFile, LayoutInput, NamedLayout, NamedLayoutInput, NamedLayouts, ViewLayout } from "../api-types";
-import { sentence } from "../format";
 import { editable, laidOut } from "./layouts";
 import { type OfferMemory, offerMemory, packageSeen } from "./layout-offer";
 
@@ -393,7 +393,7 @@ export class PackageLayouts {
         then(saved);
         this.tell(`Saved as ${saved.name}.`);
       } catch (error) {
-        failed = reason(error);
+        failed = failureText(error);
       }
     });
     return this.queue.then(() => failed);
@@ -447,11 +447,8 @@ export class PackageLayouts {
   }
 
   private say(error: unknown) {
-    this.said = reason(error);
+    this.said = failureText(error);
     this.failed = true;
   }
 }
 
-/** Why `error` happened and what to do, in a sentence or two. */
-const reason = (error: unknown): string =>
-  error instanceof ApiFailure ? `${sentence(error.message)} ${error.remedy}` : String(error);
