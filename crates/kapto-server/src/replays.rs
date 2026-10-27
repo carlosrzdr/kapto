@@ -18,6 +18,8 @@ use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use kapto_capture::finalise::RECORDING_FILE;
+use kapto_capture::seek::recorded_span;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_store::manifest::FINALISED_FILE;
 use kapto_store::replay_view::{VIEW_VERSION, view_version};
@@ -135,6 +137,10 @@ pub struct ReplayOpening {
     pub layout: Option<ViewLayout>,
     /// Each role the recording's mapping gives a value.
     pub roles: Vec<RobotRole>,
+    /// Whether its replay view is made. Until it is, only its cameras
+    /// play, read from the recording: `links`, `streams` and `roles` are
+    /// empty, `layout` is absent, and its span is the recording's.
+    pub view_made: bool,
 }
 
 /// One stream of a replay.
@@ -155,15 +161,22 @@ pub struct ReplayValue {
     pub plotted: bool,
 }
 
-/// What episode `id`'s replay shows, from its replay view.
+/// What episode `id`'s replay shows, from its replay view; before it is
+/// made, its cameras alone, from its recording.
 ///
 /// # Errors
 ///
-/// As [`status`]; `viewer.replay_not_ready` if it isn't made;
-/// `viewer.replay_unreadable` if its view can't be read.
+/// As [`status`]; `viewer.replay_not_ready` if it isn't made and there
+/// is no camera to play meanwhile; `viewer.replay_unreadable` if its view
+/// can't be read.
 pub fn opening(data_dir: &Path, id: &str) -> Result<ReplayOpening, KaptoError> {
-    finalised_folder(data_dir, id)?;
-    let view = View::open(&current_view(data_dir, id)?)?;
+    let folder = finalised_folder(data_dir, id)?;
+    let path = match current_view(data_dir, id) {
+        Ok(path) => path,
+        // A camera plays from the recording before the view is made.
+        Err(not_ready) => return cameras_only(data_dir, id, &folder).ok_or(not_ready),
+    };
+    let view = View::open(&path)?;
     let about = view.about();
     Ok(ReplayOpening {
         start_utc_ns: about.start_utc_ns,
@@ -189,6 +202,29 @@ pub fn opening(data_dir: &Path, id: &str) -> Result<ReplayOpening, KaptoError> {
         cameras: crate::cameras::cameras(data_dir, id).unwrap_or_default(),
         layout: about.layout.clone(),
         roles: about.roles.clone(),
+        view_made: true,
+    })
+}
+
+/// Episode `id`'s opening before its replay view is made: its cameras
+/// alone, over the span its recording's summary gives. `None` if it has no
+/// camera, or its recording no summary to give its span: there is
+/// nothing to play until the view is made.
+fn cameras_only(data_dir: &Path, id: &str, folder: &Path) -> Option<ReplayOpening> {
+    let cameras = crate::cameras::cameras(data_dir, id).ok()?;
+    if cameras.is_empty() {
+        return None;
+    }
+    let (start, end) = recorded_span(&folder.join(RECORDING_FILE))?;
+    Some(ReplayOpening {
+        start_utc_ns: i64::try_from(start).ok()?,
+        end_utc_ns: i64::try_from(end).ok()?,
+        links: Vec::new(),
+        streams: Vec::new(),
+        cameras,
+        layout: None,
+        roles: Vec::new(),
+        view_made: false,
     })
 }
 

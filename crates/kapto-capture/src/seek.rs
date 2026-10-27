@@ -359,6 +359,19 @@ fn to_usize(value: u64) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
+/// When the first and the last message of the finalised recording at
+/// `path` were received, in UTC nanoseconds, from its summary's
+/// statistics: read without reading a message. `None` if it has no
+/// statistics or no message, as a recording cut off before it was
+/// finished doesn't.
+#[must_use]
+pub fn recorded_span(path: &Path) -> Option<(u64, u64)> {
+    let mut file = File::open(path).ok()?;
+    let summary = read_summary(&mut file).ok()??;
+    let stats = summary.stats?;
+    (stats.message_count > 0).then_some((stats.message_start_time, stats.message_end_time))
+}
+
 /// The recording's summary, read from its end; `None` if it has none.
 fn read_summary(file: &mut File) -> Result<Option<Summary>, mcap::McapError> {
     let size = file.metadata()?.len();

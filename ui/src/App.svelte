@@ -279,6 +279,8 @@
   let replaying = $state.raw<Replaying | null>(null);
   /** Where the shown replay is playing, as the live view last said. */
   let playback = $state<Playback | null>(null);
+  /** The moment the shown replay was at, as the live view last said, UTC milliseconds. */
+  let playedAtMs: number | null = null;
   /** Whether the replay plays in its simulation's time, where it has one. */
   let inSimulatedTime = $state(false);
   /** The simulation's time the replay plays in, while it does. */
@@ -289,6 +291,7 @@
     replayAt = null;
     replaying = null;
     playback = null;
+    playedAtMs = null;
   }
 
   /** Takes where the live view's replay is, counted from its start. */
@@ -296,6 +299,7 @@
     if (!replaying) {
       return;
     }
+    playedAtMs = where.atMs;
     const start = replaying.opening.start_utc_ns / 1e6;
     const simulated = simulatedTime;
     const length = simulated ? simulated.lengthMs / 1000 : (replaying.opening.end_utc_ns / 1e6 - start) / 1000;
@@ -312,9 +316,14 @@
     }
   }
 
-  /** Once the replay is made, reads what it shows and what happened in it, then shows it. */
+  /**
+   * Reads what the replay shows and what happened in it, then shows it.
+   * Before it is made, an episode with cameras shows them alone; once it
+   * is, it carries on from where those were.
+   */
   async function showReplay(made: ReplayStatus) {
     const id = made.episode;
+    const before = replaying?.id === id && !replaying.opening.view_made ? playedAtMs : null;
     try {
       const [opening, events, quality, episode, ran] = await Promise.all([
         getReplayOpening(id),
@@ -323,17 +332,21 @@
         getEpisode(id).catch(() => null),
         getEpisodeSimulated(id).catch(() => null),
       ]);
-      if (replay?.episode === id) {
-        const atMs = replayAt === null ? null : replayAt / 1e6;
-        const span: [number, number] = [opening.start_utc_ns, opening.end_utc_ns];
-        const run = ran?.simulated ?? null;
-        const items = replayItems(events, quality, episode, span, run);
-        const time = run ? new SimulatedTime(run, [span[0] / 1e6, span[1] / 1e6]) : null;
-        const simulated = time?.covered ? time : null;
-        replaying = { id, opening, items, atMs, asked: replayAsked, simulated };
+      // Another episode asked for since, or its cameras shown already and the rest not yet made.
+      if (replay?.episode !== id || (replaying?.id === id && !opening.view_made)) {
+        return;
       }
+      const atMs = before ?? (replayAt === null ? null : replayAt / 1e6);
+      const span: [number, number] = [opening.start_utc_ns, opening.end_utc_ns];
+      const run = ran?.simulated ?? null;
+      const items = replayItems(events, quality, episode, span, run);
+      const time = run ? new SimulatedTime(run, [span[0] / 1e6, span[1] / 1e6]) : null;
+      const simulated = time?.covered ? time : null;
+      replaying = { id, opening, items, atMs, asked: replayAsked, simulated, carriedOn: before !== null };
     } catch (error) {
-      problem = failure(error);
+      if (!(error instanceof ApiFailure && error.code === "viewer.replay_not_ready")) {
+        problem = failure(error);
+      }
     }
   }
 
@@ -608,11 +621,13 @@
     replayLabel = known === null ? id : time(known.started_utc_ns);
     replaying = null;
     playback = null;
+    playedAtMs = null;
     replayAt = moment?.start_utc_ns ?? null;
     try {
       replay = await askReplay(id);
       problem = null;
-      if (replay.state === "ready") {
+      // Its cameras play while the rest is made.
+      if (replay.state !== "failed") {
         await showReplay(replay);
       }
     } catch (error) {

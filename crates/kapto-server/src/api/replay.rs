@@ -265,7 +265,9 @@ pub(super) async fn ask_replay(
 /// What a finalised episode's replay shows, once
 /// `/api/episodes/{id}/replay` says it is ready: its span, and the links
 /// and values its stretches give, in their order, as the live stream's
-/// opening message names them for the live view.
+/// opening message names them for the live view. Before then, an episode
+/// recorded with cameras has its cameras alone, which play from the
+/// recording while the rest is made (`view_made` false).
 #[utoipa::path(
     get,
     path = "/api/episodes/{id}/replay/opening",
@@ -273,7 +275,7 @@ pub(super) async fn ask_replay(
     responses(
         (status = 200, body = ReplayOpening),
         (status = 400, description = "The ID isn't an episode ID", body = ApiError),
-        (status = 404, description = "No finalised episode has this ID, or its replay isn't made", body = ApiError),
+        (status = 404, description = "No finalised episode has this ID, or its replay isn't made and it has no camera to play meanwhile", body = ApiError),
         (status = 500, description = "Its replay view can't be read", body = ApiError)
     )
 )]
@@ -312,7 +314,7 @@ pub(super) async fn replay_opening(
     responses(
         (status = 200, description = "The stretch, merged", content_type = "application/octet-stream"),
         (status = 400, description = "The ID isn't an episode ID, or the stretch or points are missing, out of range or outside the episode", body = ApiError),
-        (status = 404, description = "No finalised episode has this ID, or its replay isn't made", body = ApiError),
+        (status = 404, description = "No finalised episode has this ID, or its replay isn't made and it has no camera to play meanwhile", body = ApiError),
         (status = 500, description = "Its replay view can't be read", body = ApiError)
     )
 )]

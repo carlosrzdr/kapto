@@ -181,6 +181,31 @@ async fn every_frame_time_of_a_camera_is_listed_in_order() {
 }
 
 #[tokio::test]
+async fn before_its_replay_is_made_an_episode_opens_with_its_cameras_alone_over_its_span() {
+    let folder = scratch("camera-opening");
+    recorded(&folder.join("data"));
+    let (status, body) = json(
+        state(&folder),
+        &format!("/api/episodes/{ID}/replay/opening"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        serde_json::json!({
+            "start_utc_ns": START,
+            "end_utc_ns": START + 9 * 33_333_333,
+            "links": [],
+            "streams": [],
+            "cameras": ["wrist_camera", "depth", "broken"],
+            "layout": null,
+            "roles": [],
+            "view_made": false
+        })
+    );
+}
+
+#[tokio::test]
 async fn a_compressed_frame_is_its_jpeg_as_recorded_and_a_raw_one_a_jpeg_of_its_size() {
     let folder = scratch("camera-picture");
     recorded(&folder.join("data"));

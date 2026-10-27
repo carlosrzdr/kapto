@@ -423,7 +423,8 @@ async fn a_replays_opening_names_its_links_and_values_and_gives_its_span_once_ma
             // A view made without a layout: the page arranges it as it
             // arranges the live view.
             "layout": null,
-            "roles": []
+            "roles": [],
+            "view_made": true
         })
     );
 

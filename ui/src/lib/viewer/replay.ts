@@ -17,6 +17,11 @@ export interface Replaying {
   atMs: number | null;
   /** Changed to open it there again. */
   asked: number;
+  /**
+   * The same replay shown again now its view is made: carried on from
+   * `atMs` itself, playing or paused as it was, rather than a little before.
+   */
+  carriedOn?: boolean;
   /** Its simulation's time, if it recorded one whose mapping the server kept. */
   simulated: SimulatedTime | null;
 }

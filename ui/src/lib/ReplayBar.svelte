@@ -130,6 +130,14 @@
       Preparing the replay of the episode recorded {label}… <span class="taken">{taken}</span>
       <!-- How long it will take isn't known: the bar, with no value, only says it is being made; the time says how long so far. -->
       <progress aria-label="Preparing the replay" aria-valuetext="{taken} so far"></progress>
+      {#if playback}
+        <!-- Its cameras play from the recording meanwhile; the robot and plots join them once made. -->
+        <span class="playback"
+          ><strong>Cameras only</strong> · {playback.playing ? "playing" : "paused at"} {duration(playback.at)} of {duration(
+            playback.length,
+          )}</span
+        >
+      {/if}
     {/if}
   </div>
 </div>

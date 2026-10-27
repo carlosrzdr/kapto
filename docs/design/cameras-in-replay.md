@@ -31,7 +31,10 @@ each frame it shows.**
 - **Which streams are cameras** comes from the `streams.toml` the
   recording carries ([what a recording carries](recordings-carry-what-they-were-recorded-with.md)),
   as for the live view: a ROS 2 `CompressedImage` or `Image` topic, or a
-  TCP stream with a `camera` table. The replay's opening lists them.
+  TCP stream with a `camera` table. The replay's opening lists them;
+  before the replay view is made, the opening has them alone, over the
+  span the recording's summary gives, and the robot and plots join them
+  once it is.
 - **The frame times.** An MCAP recording ends with an index of its chunks,
   each with, per channel, the receive time and place of every message in
   it. The server reads those for the camera's channel, never a frame, and
@@ -60,8 +63,11 @@ each frame it shows.**
   JPEG encoding for a raw camera; playing at 30 frames a second, a few
   percent of a core.
 - An episode recorded before a stream was declared a camera doesn't play it.
-- The API gains two endpoints and the replay's opening a field, both
-  additive.
+- The API gains two endpoints and the replay's opening two fields (its
+  cameras, and whether its view is made), all additive.
+- Until the view is made, a camera plays without the robot and plots
+  beside it, arranged by the layout chosen for the live view: a camera
+  that layout has no panel for waits for the view.
 
 ## Alternatives considered
 

@@ -859,6 +859,12 @@ export interface ReplayOpening {
   start_utc_ns: number;
   /** Each stream, by its number in a stretch, with its values. */
   streams: ReplayStream[];
+  /**
+   * Whether its replay view is made. Until it is, only its cameras
+   * play, read from the recording: `links`, `streams` and `roles` are
+   * empty, `layout` is absent, and its span is the recording's.
+   */
+  view_made: boolean;
 }
 
 /** Ask for an episode's replay; an empty object. */

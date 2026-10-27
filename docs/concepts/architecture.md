@@ -638,7 +638,12 @@ robot it was recorded with), merged into the points asked for at
 the coarsest step that has them, in the form the viewer stream answers a
 look back with, so the page's player draws a replay as it draws the last
 minutes. In the web UI, an episode's **Replay** asks for it, says it is
-being prepared until it is made, then the live view replays it: it reads
+being prepared until it is made, then the live view replays it. An
+episode recorded with cameras doesn't wait: until its view is made,
+`/replay/opening` gives its cameras alone (`view_made` false), over the
+span its recording's summary gives, and the live view plays them, the bar
+saying "Cameras only"; once made, the replay is opened again where they
+were, playing or paused as it was, with its robot and plots. The live view reads
 the replay's opening, then asks for the stretch it shows as it plays, at
 the points its plots have, with play, pause, speed and scrubbing on its
 timeline, which draws the episode's events and every moment a check found.

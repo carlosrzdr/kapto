@@ -120,6 +120,16 @@ describe("ReplayBar", () => {
     expect(bar.textContent).toContain("viewer.replay_disk_low");
   });
 
+  it("while the replay is prepared, says its cameras play alone, and where", async () => {
+    const replay: ReplayStatus = { episode, state: "making", lacks: [] };
+    const { rerender } = render(ReplayBar, { replay, label });
+    const bar = screen.getByRole("status", { name: "Replay" });
+    expect(bar.textContent).not.toContain("Cameras only");
+    await rerender({ replay, label, playback: { playing: true, at: 2.4, length: 9.2, over: false } });
+    expect(bar.textContent).toContain("Preparing the replay");
+    expect(bar.textContent).toContain("Cameras only · playing 0:02 of 0:09");
+  });
+
   it("says where the replay is playing, and when it is over offers to play it again", async () => {
     const replay: ReplayStatus = { episode, state: "ready", lacks: [] };
     const onplayagain = vi.fn();

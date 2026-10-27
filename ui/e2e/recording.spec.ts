@@ -334,6 +334,100 @@ test("an episode is replayed in the live view, saying why one can't be, and the 
   expect(elsewhere).toEqual([]);
 });
 
+test("an episode's cameras play while its replay is prepared, and its robot and plots join them where they are", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const elsewhere = requestsLeavingTheMachine(page);
+  await page.goto("/");
+  await expect(page.getByText("Live, not recording")).toBeVisible();
+  const json = { headers: { "Content-Type": "application/json" }, data: "{}" };
+  const { episode: id } = (await (await page.request.post("/api/episodes/start", json)).json()) as { episode: string };
+  await page.waitForTimeout(10_000);
+  expect((await page.request.post("/api/episodes/stop", json)).status()).toBe(200);
+
+  // Held as being prepared, as a long episode's replay is for minutes. The
+  // demo's worker makes this one in moments, so until it is let go the
+  // opening is answered as Kapto answers it before then: the recording's
+  // cameras alone.
+  let held: "cameras" | "nothing" | null = "cameras";
+  await page.route(`**/api/episodes/${id}/replay`, async (route) => {
+    if (held === null) {
+      return route.continue();
+    }
+    const response = await route.fetch();
+    const status = (await response.json()) as object;
+    await route.fulfill({ response, status: 202, json: { ...status, state: "making" } });
+  });
+  await page.route(`**/api/episodes/${id}/replay/opening`, async (route) => {
+    if (held === null) {
+      return route.continue();
+    }
+    if (held === "nothing") {
+      // As for an episode recorded without a camera.
+      return route.fulfill({
+        status: 404,
+        json: {
+          code: "viewer.replay_not_ready",
+          message: "Its replay isn't made",
+          remedy: "Ask for it with POST /api/episodes/{id}/replay.",
+        },
+      });
+    }
+    const response = await route.fetch();
+    const opening = (await response.json()) as object;
+    await route.fulfill({
+      response,
+      json: { ...opening, links: [], streams: [], layout: null, roles: [], view_made: false },
+    });
+  });
+
+  await open(page, /^Episodes/);
+  const episode = page.getByRole("listitem").filter({ has: page.getByTitle("Show this episode in full") }).first();
+  await episode.getByTitle("Show this episode in full").click();
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  const bar = page.getByRole("status", { name: "Replay" });
+  const view = page.getByTitle("Live view of the robot");
+  await expect(bar).toContainText("Preparing the replay of the episode recorded");
+  await expect(bar).toContainText(/Cameras only · playing 0:0\d of 0:(09|1\d)/);
+  await expect(view).toHaveAttribute("data-replay", id);
+  await expect(view.getByText("Replay · cameras first, the rest being prepared")).toBeVisible();
+  // No robot drawn yet: the live one has gone, the replay's isn't made.
+  await expect(view).toHaveAttribute("data-robot", "");
+  // The camera shows the recording's frames, one after another.
+  const camera = page.getByRole("group", { name: "The view's panels" }).getByText(/^frame \d+ of \d+$/);
+  await expect(camera).toBeVisible({ timeout: 20_000 });
+  const first = await camera.textContent();
+  await expect(camera).not.toHaveText(first ?? "");
+
+  // Made, the replay carries on from where its cameras were, not from its start.
+  await expect(bar).toContainText(/Cameras only · playing 0:0[3-6]/, { timeout: 20_000 });
+  held = null;
+  await expect(bar).toContainText("Replay of the episode recorded", { timeout: 30_000 });
+  await expect(view).toHaveAttribute("data-robot", id);
+  await expect(bar).toContainText(/Playing 0:0[3-9] of|Episode over/);
+  await expect(bar).not.toContainText("Cameras only");
+  await expect(view).toHaveAttribute("data-looked-back", "yes");
+
+  // An episode with nothing to play before its replay is made waits for
+  // it, the live view kept meanwhile.
+  await page.getByRole("banner").getByRole("button", { name: "Back to live" }).click();
+  await expect(view).toHaveAttribute("data-replay", "");
+  held = "nothing";
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  await expect(bar).toContainText("Preparing the replay of the episode recorded");
+  await page.waitForTimeout(2_000);
+  await expect(bar).not.toContainText("Cameras only");
+  await expect(view).toHaveAttribute("data-replay", "");
+  await expect(view).toHaveAttribute("data-robot", "live");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  held = null;
+  await expect(bar).toContainText(/Playing 0:0[0-2] of/, { timeout: 30_000 });
+  await expect(view).toHaveAttribute("data-replay", id);
+
+  expect(elsewhere).toEqual([]);
+});
+
 test("a moment a check found opens the episode's replay just before it, and another moves it there, with or without its robot", async ({
   page,
 }) => {
@@ -393,9 +487,11 @@ test("a moment a check found opens the episode's replay just before it, and anot
   const watch = moments.getByRole("button", { name: "Watch" });
   await watch.nth(0).click();
 
-  // The episode's replay, a little before the jump, playing on.
+  // The episode's replay, a little before the jump, playing on: its
+  // camera at once, its values joining it once the worker has made them.
   const bar = page.getByRole("status", { name: "Replay" });
-  await expect(bar).toContainText(/Playing 0:0[4-6] of 0:(09|1\d)/, { timeout: 90_000 });
+  await expect(bar).toContainText(/(Playing|Cameras only · playing) 0:0[4-6] of 0:(09|1\d)/, { timeout: 90_000 });
+  await expect(bar).toContainText("Replay of the episode recorded", { timeout: 90_000 });
   const view = page.getByTitle("Live view of the robot");
   await expect(view).toHaveAttribute("data-replay", id);
   // Without its robot, its values alone, and it says so.

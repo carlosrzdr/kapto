@@ -1019,7 +1019,8 @@
 
   /** Fills the plots, and while paused the robot, from the stretch ending at `endMs`. */
   function lookBack(endMs: number) {
-    if (!(replay || watched)) {
+    // A replay whose view isn't made has no values to show yet.
+    if (!(replay || watched) || replay?.opening.view_made === false) {
       return;
     }
     const start = spanMs === ALL_MS ? Math.max(keptMs?.[0] ?? 0, fromMs ?? 0) : endMs - spanMs;
@@ -1071,8 +1072,12 @@
     }
   }
 
-  /** Opens `opened` a little before where it asks, or at its start, playing on. */
+  /**
+   * Opens `opened` a little before where it asks, or at its start, playing
+   * on; carried on now its view is made, exactly where it was, as it was.
+   */
   function openReplay(opened: Replaying) {
+    const wasPlaying = playing;
     replayPlots = plotStreams(openingOf(opened.opening));
     const start = opened.opening.start_utc_ns / 1e6;
     const end = opened.opening.end_utc_ns / 1e6;
@@ -1083,11 +1088,22 @@
     lookedBack = null;
     paused = true;
     playing = false;
+    const carriedOn = opened.carriedOn === true && opened.atMs !== null;
     // A moment after its end opens it at its start.
-    const at = opened.atMs === null || opened.atMs > end ? start : openedAt(opened.atMs, start);
-    openCameras(opened);
+    const at =
+      opened.atMs === null || opened.atMs > end
+        ? start
+        : carriedOn
+          ? Math.max(opened.atMs, start)
+          : openedAt(opened.atMs, start);
+    // The cameras shown already are the same ones, and keep their pictures.
+    if (!carriedOn) {
+      openCameras(opened);
+    }
     seek(at);
-    play();
+    if (!carriedOn || wasPlaying) {
+      play();
+    }
   }
 
   /** Back to the live robot once the replay is left. */
@@ -1667,6 +1683,10 @@
       held = null;
       robotOf = "";
       withoutRobot = false;
+      // Drawn once the replay's view is made, which opens the replay again.
+      if (id !== null && replay?.opening.view_made === false) {
+        return;
+      }
       robots
         .of(id)
         .then((loaded) => {
@@ -1731,9 +1751,11 @@
     const shown = setInterval(() => {
       if (replay) {
         delayMs = null;
-        said = withoutRobot
-          ? "Replay · recorded without a robot: its values only"
-          : playing
+        said = !replay.opening.view_made
+          ? "Replay · cameras first, the rest being prepared"
+          : withoutRobot
+            ? "Replay · recorded without a robot: its values only"
+            : playing
             ? `Replay · ${speed}×`
             : "Replay · paused";
         return;
@@ -2068,7 +2090,7 @@
               fields={panel.fields}
               title={panel.title ?? undefined}
               roles={roleFields}
-              streams={lookedBack ?? plots}
+              streams={lookedBack ?? (replay ? replayPlots : plots)}
               {spanMs}
               endMs={paused ? cursorMs : null}
               {fromMs}

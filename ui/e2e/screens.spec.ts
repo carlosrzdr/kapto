@@ -328,15 +328,25 @@ test("a screenshot of each tab and state while Kapto runs", async ({ page }) => 
   await episode.getByTitle("Show this episode in full").click();
   await expect(details).toContainText("99 % within");
 
-  // A replay, held as being prepared for its screenshot, then as made: of
-  // a simulation, answered for the demo's episode, so the replay offers its
-  // simulated time.
+  // A replay, held as being prepared for its screenshot, its camera
+  // playing alone meanwhile as Kapto answers its opening until then, then
+  // as made: of a simulation, answered for the demo's episode, so the
+  // replay offers its simulated time.
   await answerSimulation(page);
   const replayStatus = "**/api/episodes/*/replay";
   await page.route(replayStatus, async (route) => {
     const response = await route.fetch();
     const status = (await response.json()) as { episode: string };
     await route.fulfill({ response, json: { episode: status.episode, state: "queued", lacks: [] } });
+  });
+  const replayOpening = "**/api/episodes/*/replay/opening";
+  await page.route(replayOpening, async (route) => {
+    const response = await route.fetch();
+    const opening = (await response.json()) as object;
+    await route.fulfill({
+      response,
+      json: { ...opening, links: [], streams: [], layout: null, roles: [], view_made: false },
+    });
   });
   await page.getByRole("button", { name: "Replay", exact: true }).click();
   const viewerSection = page.locator("section.viewer");
@@ -345,7 +355,14 @@ test("a screenshot of each tab and state while Kapto runs", async ({ page }) => 
   await expect(bar.getByRole("progressbar", { name: "Preparing the replay" })).toBeVisible();
   // A few seconds in, so the time taken shows it counting.
   await page.waitForTimeout(3_000);
+  await expect(bar).toContainText("Cameras only");
+  await expect(viewerSection.getByText(/^frame \d+ of \d+$/)).toBeVisible();
   await shot(bar, "replay-preparing");
+  await viewer(page, true);
+  await page.waitForTimeout(1_500);
+  await shot(viewerSection, "replay-cameras-only");
+  await viewer(page, false);
+  await page.unroute(replayOpening);
   await page.unroute(replayStatus);
   // What a replay of a robot whose meshes weren't recorded says. The demo's
   // arm has none, so that answer is given here.

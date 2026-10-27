@@ -983,7 +983,7 @@
     "/api/episodes/{id}/replay/opening": {
       "get": {
         "tags": [],
-        "summary": "What a finalised episode's replay shows, once\n`/api/episodes/{id}/replay` says it is ready: its span, and the links\nand values its stretches give, in their order, as the live stream's\nopening message names them for the live view.",
+        "summary": "What a finalised episode's replay shows, once\n`/api/episodes/{id}/replay` says it is ready: its span, and the links\nand values its stretches give, in their order, as the live stream's\nopening message names them for the live view. Before then, an episode\nrecorded with cameras has its cameras alone, which play from the\nrecording while the rest is made (`view_made` false).",
         "operationId": "replay_opening",
         "parameters": [
           {
@@ -1017,7 +1017,7 @@
             }
           },
           "404": {
-            "description": "No finalised episode has this ID, or its replay isn't made",
+            "description": "No finalised episode has this ID, or its replay isn't made and it has no camera to play meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -1163,7 +1163,7 @@
             }
           },
           "404": {
-            "description": "No finalised episode has this ID, or its replay isn't made",
+            "description": "No finalised episode has this ID, or its replay isn't made and it has no camera to play meanwhile",
             "content": {
               "application/json": {
                 "schema": {
@@ -4200,7 +4200,8 @@
           "links",
           "streams",
           "cameras",
-          "roles"
+          "roles",
+          "view_made"
         ],
         "properties": {
           "cameras": {
@@ -4251,6 +4252,10 @@
               "$ref": "#/components/schemas/ReplayStream"
             },
             "description": "Each stream, by its number in a stretch, with its values."
+          },
+          "view_made": {
+            "type": "boolean",
+            "description": "Whether its replay view is made. Until it is, only its cameras\nplay, read from the recording: `links`, `streams` and `roles` are\nempty, `layout` is absent, and its span is the recording's."
           }
         }
       },

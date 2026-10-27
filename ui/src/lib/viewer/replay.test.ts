@@ -78,6 +78,7 @@ describe("openingOf", () => {
       links: ["base_link"],
       cameras: ["wrist_camera"],
       roles: [],
+      view_made: true,
       streams: [
         {
           name: "arm_joints",
