@@ -20,7 +20,7 @@ use crate::layouts::{
 use crate::robot::{LayoutInput, RobotOverview, ViewLayout};
 use crate::scene::RobotScene;
 
-use super::{ApiError, ApiState, Failure, invalid};
+use super::{ApiError, ApiState, Failure, blocking, invalid};
 
 /// The robot and its streams as Kapto runs them: each joint with its limits
 /// and the decoded value that drives it, each stream with its input, rate
@@ -234,14 +234,15 @@ pub(super) async fn delete_layout(
 async fn on_disk<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Vec<KaptoError>> + Send + 'static,
 ) -> Result<Json<T>, Failure> {
-    let done = tokio::task::spawn_blocking(work).await.map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::LayoutWriteFailed).detail(error.to_string()))
-    })?;
-    done.map(Json).map_err(|problems| {
-        Failure::from(problems.into_iter().next().unwrap_or_else(|| {
-            KaptoError::new(ErrorCode::LayoutWriteFailed).detail("no reason given".to_owned())
-        }))
+    blocking(ErrorCode::LayoutWriteFailed, move || {
+        work().map_err(|problems| {
+            problems.into_iter().next().unwrap_or_else(|| {
+                KaptoError::new(ErrorCode::LayoutWriteFailed).detail("no reason given".to_owned())
+            })
+        })
     })
+    .await
+    .map(Json)
 }
 
 /// The robot as the web UI draws it: each link, in the order its poses are
@@ -276,12 +277,7 @@ pub(super) async fn mesh(
         )
     })?;
     let scene = Arc::clone(&state.scene);
-    let bytes = tokio::task::spawn_blocking(move || scene.mesh(n))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::RobotMeshUnreadable).detail(error.to_string()))
-        })?
-        .map_err(Failure::from)?;
+    let bytes = blocking(ErrorCode::RobotMeshUnreadable, move || scene.mesh(n)).await?;
     let mut response = Body::from(bytes).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,

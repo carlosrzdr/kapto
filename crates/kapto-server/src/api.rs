@@ -563,17 +563,24 @@ async fn ask(state: &ApiState, request: Request) -> Result<control::Response, Fa
         return Err(invalid);
     }
     let socket = state.control_socket.clone();
-    let answered = tokio::task::spawn_blocking(move || {
+    let answered = blocking(ErrorCode::CaptureControlUnreachable, move || {
         ControlClient::connect(&socket, ANSWER_TIMEOUT)?.ask(&request)
     })
     .await;
     state.capture_status.refresh();
     answered
-        .map_err(|error| {
-            Failure::from(
-                KaptoError::new(ErrorCode::CaptureControlUnreachable).detail(error.to_string()),
-            )
-        })?
+}
+
+/// Runs `work`, which reads files or the store or otherwise blocks, off the
+/// API's async threads. Its own errors keep their cause codes; `failed` is
+/// the cause code if the thread it ran on failed instead.
+async fn blocking<T: Send + 'static>(
+    failed: ErrorCode,
+    work: impl FnOnce() -> Result<T, KaptoError> + Send + 'static,
+) -> Result<T, Failure> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| Failure::from(KaptoError::new(failed).detail(error.to_string())))?
         .map_err(Failure::from)
 }
 

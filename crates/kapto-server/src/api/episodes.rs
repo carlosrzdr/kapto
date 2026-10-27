@@ -20,7 +20,7 @@ use crate::episode_bin;
 use crate::episode_events::{self, EpisodeEvents};
 use crate::quality::{self, EpisodeQuality, EpisodeSimulated, EpisodeStatistics};
 
-use super::{ApiError, ApiState, Failure, StreamCounts};
+use super::{ApiError, ApiState, Failure, StreamCounts, blocking};
 
 /// One finalised episode.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -102,7 +102,7 @@ pub(super) async fn episodes(
 ) -> Result<Json<Vec<EpisodeSummary>>, Failure> {
     let store = state.store.clone();
     let limit = query.limit.unwrap_or(100);
-    tokio::task::spawn_blocking(move || {
+    blocking(ErrorCode::StoreQueryFailed, move || {
         let reader = store.reader()?;
         let deleted: std::collections::BTreeSet<String> =
             reader.deleted_episodes()?.into_iter().collect();
@@ -129,11 +129,7 @@ pub(super) async fn episodes(
         )
     })
     .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-    })?
     .map(Json)
-    .map_err(Failure::from)
 }
 
 /// One finalised episode in full: its streams' counts, files, buffers, how
@@ -153,45 +149,44 @@ pub(super) async fn episode(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeDetail>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || match episode_detail::read(&data_dir, &id) {
-        Ok(detail) => Ok(EpisodeDetail {
-            binned_utc_ns: store
-                .reader()?
-                .binned(&id)?
-                .map(|binned| binned.binned_utc_ns),
-            ..detail
-        }),
-        // Deleted here once verified elsewhere: from the summary kept.
-        Err(error) if error.code() == ErrorCode::ApiEpisodeNotFound => {
-            let reader = store.reader()?;
-            let Some(deletion) = reader.deletion(&id)? else {
-                return Err(error);
-            };
-            let files = reader
-                .uploads(&id)?
-                .into_iter()
-                .find(|upload| !upload.objects.is_empty())
-                .map(|upload| {
-                    upload
-                        .objects
-                        .into_iter()
-                        .map(|object| EpisodeFile {
-                            path: object.path,
-                            bytes: object.bytes,
-                        })
-                        .collect()
-                })
-                .unwrap_or_default();
-            episode_detail::from_summary(&data_dir, &deletion.summary, files)
-        }
-        read => read,
-    })
+    blocking(
+        ErrorCode::EpisodeUnreadable,
+        move || match episode_detail::read(&data_dir, &id) {
+            Ok(detail) => Ok(EpisodeDetail {
+                binned_utc_ns: store
+                    .reader()?
+                    .binned(&id)?
+                    .map(|binned| binned.binned_utc_ns),
+                ..detail
+            }),
+            // Deleted here once verified elsewhere: from the summary kept.
+            Err(error) if error.code() == ErrorCode::ApiEpisodeNotFound => {
+                let reader = store.reader()?;
+                let Some(deletion) = reader.deletion(&id)? else {
+                    return Err(error);
+                };
+                let files = reader
+                    .uploads(&id)?
+                    .into_iter()
+                    .find(|upload| !upload.objects.is_empty())
+                    .map(|upload| {
+                        upload
+                            .objects
+                            .into_iter()
+                            .map(|object| EpisodeFile {
+                                path: object.path,
+                                bytes: object.bytes,
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                episode_detail::from_summary(&data_dir, &deletion.summary, files)
+            }
+            read => read,
+        },
+    )
     .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::EpisodeUnreadable).detail(error.to_string()))
-    })?
     .map(Json)
-    .map_err(Failure::from)
 }
 
 impl From<ListedEpisode> for EpisodeSummary {
@@ -254,13 +249,11 @@ pub(super) async fn quality(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeQuality>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || quality::read(&data_dir, &store.reader()?, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        quality::read(&data_dir, &store.reader()?, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// What happened in one finalised episode: its events, in the order its
@@ -282,13 +275,11 @@ pub(super) async fn episode_events(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeEvents>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || episode_events::read(&data_dir, &store.reader()?, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        episode_events::read(&data_dir, &store.reader()?, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// One finalised episode's statistics, worked out with its quality checks:
@@ -313,13 +304,11 @@ pub(super) async fn statistics(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeStatistics>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || quality::statistics(&data_dir, &store.reader()?, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        quality::statistics(&data_dir, &store.reader()?, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// How a simulation the finalised episode recorded ran, worked out with
@@ -344,13 +333,11 @@ pub(super) async fn simulated(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeSimulated>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || quality::simulated(&data_dir, &store.reader()?, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        quality::simulated(&data_dir, &store.reader()?, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// An episode put in the bin.
@@ -397,21 +384,17 @@ pub(super) async fn delete_episode(
         _ => "API".to_owned(),
     };
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || {
+    blocking(ErrorCode::StoreBinFailed, move || {
         let now = kapto_core::ClockSample::now().utc_ns;
         episode_bin::put_in_bin(&data_dir, &store, &id, (&from, now))
     })
     .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::StoreBinFailed).detail(error.to_string()))
-    })?
     .map(|binned| {
         Json(BinnedEpisode {
             episode: binned.episode,
             binned_utc_ns: binned.binned_utc_ns,
         })
     })
-    .map_err(Failure::from)
 }
 
 /// Puts an episode deleted by hand back from the bin, as it was.
@@ -431,13 +414,11 @@ pub(super) async fn restore_episode(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<serde_json::Value>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || episode_bin::put_back(&data_dir, &store, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreBinFailed).detail(error.to_string()))
-        })?
-        .map(|()| Json(serde_json::json!({})))
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreBinFailed, move || {
+        episode_bin::put_back(&data_dir, &store, &id)
+    })
+    .await
+    .map(|()| Json(serde_json::json!({})))
 }
 
 /// What emptying the bin by hand did.
@@ -462,11 +443,9 @@ pub(super) async fn empty_bin(
     State(state): State<Arc<ApiState>>,
 ) -> Result<Json<EmptiedBin>, Failure> {
     let store = state.store.clone();
-    tokio::task::spawn_blocking(move || episode_bin::empty(&store))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(|queued| Json(EmptiedBin { queued }))
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        episode_bin::empty(&store)
+    })
+    .await
+    .map(|queued| Json(EmptiedBin { queued }))
 }

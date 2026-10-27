@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::replays::{self, ReplayOpening, ReplayState, ReplayStatus};
 use crate::scene::RobotScene;
 
-use super::{ApiError, ApiState, Failure, invalid};
+use super::{ApiError, ApiState, Failure, blocking, invalid};
 
 /// Ask for an episode's replay; an empty object.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -58,15 +58,11 @@ pub(super) async fn replay_scene(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<RobotScene>, Failure> {
     let data_dir = state.data_dir.clone();
-    tokio::task::spawn_blocking(move || replays::scene(&data_dir, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(
-                KaptoError::new(ErrorCode::ViewerReplayUnreadable).detail(error.to_string()),
-            )
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::ViewerReplayUnreadable, move || {
+        replays::scene(&data_dir, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// One of the meshes of the robot a finalised episode was recorded with,
@@ -98,14 +94,10 @@ pub(super) async fn replay_mesh(
         )
     })?;
     let data_dir = state.data_dir.clone();
-    let bytes = tokio::task::spawn_blocking(move || replays::mesh(&data_dir, &id, n))
-        .await
-        .map_err(|error| {
-            Failure::from(
-                KaptoError::new(ErrorCode::ViewerReplayUnreadable).detail(error.to_string()),
-            )
-        })?
-        .map_err(Failure::from)?;
+    let bytes = blocking(ErrorCode::ViewerReplayUnreadable, move || {
+        replays::mesh(&data_dir, &id, n)
+    })
+    .await?;
     let mut response = Body::from(bytes).into_response();
     response.headers_mut().insert(
         header::CONTENT_TYPE,
@@ -136,13 +128,11 @@ pub(super) async fn camera_frames(
     axum::extract::Path((id, camera)): axum::extract::Path<(String, String)>,
 ) -> Result<Json<crate::cameras::CameraFrames>, Failure> {
     let data_dir = state.data_dir.clone();
-    tokio::task::spawn_blocking(move || crate::cameras::frames(&data_dir, &id, &camera))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::RecordingUnreadable).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::RecordingUnreadable, move || {
+        crate::cameras::frames(&data_dir, &id, &camera)
+    })
+    .await
+    .map(Json)
 }
 
 /// Frame `n` of one of a finalised episode's cameras, as a picture the
@@ -174,15 +164,10 @@ pub(super) async fn camera_picture(
         )
     })?;
     let data_dir = state.data_dir.clone();
-    let (media_type, bytes) =
-        tokio::task::spawn_blocking(move || crate::cameras::picture(&data_dir, &id, &camera, n))
-            .await
-            .map_err(|error| {
-                Failure::from(
-                    KaptoError::new(ErrorCode::RecordingUnreadable).detail(error.to_string()),
-                )
-            })?
-            .map_err(Failure::from)?;
+    let (media_type, bytes) = blocking(ErrorCode::RecordingUnreadable, move || {
+        crate::cameras::picture(&data_dir, &id, &camera, n)
+    })
+    .await?;
     let mut response = Body::from(bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(media_type));
@@ -213,13 +198,11 @@ pub(super) async fn replay(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<ReplayStatus>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || replays::status(&data_dir, &store.reader()?, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        replays::status(&data_dir, &store.reader()?, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// Ask for one finalised episode's replay, its replay view to watch it
@@ -248,12 +231,10 @@ pub(super) async fn ask_replay(
 ) -> Result<(StatusCode, Json<ReplayStatus>), Failure> {
     let Json(ReplayRequest {}) = request.map_err(|rejection| invalid(&rejection))?;
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    let status = tokio::task::spawn_blocking(move || replays::ask(&data_dir, &store, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map_err(Failure::from)?;
+    let status = blocking(ErrorCode::StoreQueryFailed, move || {
+        replays::ask(&data_dir, &store, &id)
+    })
+    .await?;
     let code = if status.state == ReplayState::Ready {
         StatusCode::OK
     } else {
@@ -284,15 +265,11 @@ pub(super) async fn replay_opening(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<ReplayOpening>, Failure> {
     let data_dir = state.data_dir.clone();
-    tokio::task::spawn_blocking(move || replays::opening(&data_dir, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(
-                KaptoError::new(ErrorCode::ViewerReplayUnreadable).detail(error.to_string()),
-            )
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::ViewerReplayUnreadable, move || {
+        replays::opening(&data_dir, &id)
+    })
+    .await
+    .map(Json)
 }
 
 /// A stretch of a finalised episode's replay, once
@@ -327,14 +304,10 @@ pub(super) async fn replay_window(
         Failure::from(KaptoError::new(ErrorCode::ApiInvalidRequest).detail(rejection.body_text()))
     })?;
     let data_dir = state.data_dir.clone();
-    let bytes = tokio::task::spawn_blocking(move || {
+    let bytes = blocking(ErrorCode::ViewerReplayUnreadable, move || {
         replays::window(&data_dir, &id, window.from, window.to, window.points)
     })
-    .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::ViewerReplayUnreadable).detail(error.to_string()))
-    })?
-    .map_err(Failure::from)?;
+    .await?;
     let mut response = bytes.into_response();
     let headers = response.headers_mut();
     headers.insert(

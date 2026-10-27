@@ -18,7 +18,7 @@ use utoipa::ToSchema;
 use crate::episode;
 use crate::jobs::UPLOAD;
 
-use super::{ApiError, ApiState, Failure};
+use super::{ApiError, ApiState, Failure, blocking};
 
 /// A destination episodes are uploaded to, as `[[upload.destination]]`
 /// names it.
@@ -327,13 +327,11 @@ pub(super) async fn upload_overview(
             url: destination.url.clone(),
         })
         .collect();
-    tokio::task::spawn_blocking(move || overview(&store.reader()?, &destinations))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        overview(&store.reader()?, &destinations)
+    })
+    .await
+    .map(Json)
 }
 
 /// One episode's uploads, where every object of it went, and whether it is
@@ -353,17 +351,13 @@ pub(super) async fn episode_uploads(
     axum::extract::Path(id): axum::extract::Path<String>,
 ) -> Result<Json<EpisodeUploads>, Failure> {
     let (data_dir, store) = (state.data_dir.clone(), state.store.clone());
-    tokio::task::spawn_blocking(move || {
+    blocking(ErrorCode::StoreQueryFailed, move || {
         let reader = store.reader()?;
         let here = episode::stored_here(&data_dir, &reader, &id)?;
         of_episode(&reader, &id, here)
     })
     .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-    })?
     .map(Json)
-    .map_err(Failure::from)
 }
 
 /// Tests a destination as an upload would use it, as `kapto upload check`
@@ -428,11 +422,9 @@ pub(super) async fn retry_uploads(
         ));
     }
     let store = state.store.clone();
-    tokio::task::spawn_blocking(move || crate::jobs::retry_uploads(&store, &id))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::StoreQueryFailed).detail(error.to_string()))
-        })?
-        .map(|destinations| (StatusCode::ACCEPTED, Json(UploadsRetried { destinations })))
-        .map_err(Failure::from)
+    blocking(ErrorCode::StoreQueryFailed, move || {
+        crate::jobs::retry_uploads(&store, &id)
+    })
+    .await
+    .map(|destinations| (StatusCode::ACCEPTED, Json(UploadsRetried { destinations })))
 }

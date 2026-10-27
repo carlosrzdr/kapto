@@ -9,7 +9,7 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::State;
 use kapto_capture::control;
-use kapto_core::{ErrorCode, KaptoError};
+use kapto_core::ErrorCode;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -18,7 +18,7 @@ use crate::processes::ProcessStatus;
 use crate::settings::SettingsOverview;
 use crate::storage::{self, Storage};
 
-use super::{API_VERSION, ApiError, ApiState, Failure};
+use super::{API_VERSION, ApiError, ApiState, Failure, blocking};
 
 /// The versions of Kapto and of this API.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -222,15 +222,11 @@ pub(super) async fn processes(State(state): State<Arc<ApiState>>) -> Json<Vec<Pr
 pub(super) async fn storage(State(state): State<Arc<ApiState>>) -> Result<Json<Storage>, Failure> {
     let data_dir = state.data_dir.clone();
     let limits = state.disk_limits;
-    tokio::task::spawn_blocking(move || storage::measure(&data_dir, limits))
-        .await
-        .map_err(|error| {
-            Failure::from(
-                KaptoError::new(ErrorCode::ServerStorageUnreadable).detail(error.to_string()),
-            )
-        })?
-        .map(Json)
-        .map_err(Failure::from)
+    blocking(ErrorCode::ServerStorageUnreadable, move || {
+        storage::measure(&data_dir, limits)
+    })
+    .await
+    .map(Json)
 }
 
 /// The settings Kapto runs with, each with its value and where it came

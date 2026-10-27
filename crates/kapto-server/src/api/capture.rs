@@ -18,7 +18,7 @@ use crate::preflight::{PreflightRequest, PreflightRun};
 use crate::sessions;
 use crate::vocabulary::{self, EventSent, SendEvent, SentEvent};
 
-use super::{ApiError, ApiState, Failure, ask, invalid, unexpected};
+use super::{ApiError, ApiState, Failure, ask, blocking, invalid, unexpected};
 
 /// Start recording an episode.
 #[derive(Debug, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -122,14 +122,10 @@ pub(super) async fn start(
     let Json(request) = request.map_err(|rejection| invalid(&rejection))?;
     let folder = state.config_folder.clone();
     let (profile, task) = (request.profile.clone(), request.task.clone());
-    let (profile, task) = tokio::task::spawn_blocking(move || {
+    let (profile, task) = blocking(ErrorCode::ConfigUnreadable, move || {
         sessions::resolve(&folder, profile.as_deref(), task.as_deref())
     })
-    .await
-    .map_err(|error| {
-        Failure::from(KaptoError::new(ErrorCode::ConfigUnreadable).detail(error.to_string()))
-    })?
-    .map_err(Failure::from)?;
+    .await?;
     let request = Request::Start {
         duration_s: request.duration_s,
         profile: profile.map(Box::new),
@@ -241,12 +237,10 @@ pub(super) async fn send_event(
     };
     let folder = state.config_folder.clone();
     let checked = event.clone();
-    tokio::task::spawn_blocking(move || vocabulary::check(&folder, &checked))
-        .await
-        .map_err(|error| {
-            Failure::from(KaptoError::new(ErrorCode::ConfigUnreadable).detail(error.to_string()))
-        })?
-        .map_err(Failure::from)?;
+    blocking(ErrorCode::ConfigUnreadable, move || {
+        vocabulary::check(&folder, &checked)
+    })
+    .await?;
     match ask(&state, Request::Event(Box::new(event))).await? {
         control::Response::Noted { event, episode } => Ok((
             StatusCode::CREATED,
