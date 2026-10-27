@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { LiveViewCounts } from "./api-types";
   import { clock, count } from "./format";
-  import { LATE_MS, notShown, type Shown, tallied } from "./viewer/cameras";
+  import { bridgeTallied, LATE_MS, notShown, type Shown, tallied } from "./viewer/cameras";
 
   interface Props {
     /** Each camera with its newest picture. */
@@ -57,10 +57,12 @@
   {#each cameras as camera (camera.stream)}
     {@const delay = camera.delayMs !== null && !camera.unshown ? Math.max(0, Math.round(camera.delayMs)) : null}
     {@const tally = tallies[camera.name] ?? null}
-    {@const missed = tally ? notShown(tally) : null}
+    {@const counts = tally ? (camera.counts ?? null) : null}
+    {@const missed = tally ? notShown(tally, counts) : null}
     {@const said = [
       delay === null ? null : `${delay} ms from Kapto receiving the frame to this page receiving its picture, on this computer's clock`,
       tally ? tallied(tally) : null,
+      counts ? bridgeTallied(counts) : null,
     ].filter((line) => line !== null)}
     <figure data-pictures={camera.pictures} data-delay-ms={delay ?? ""}>
       {#if camera.unshown}

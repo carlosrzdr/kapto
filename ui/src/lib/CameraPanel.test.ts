@@ -57,6 +57,17 @@ describe("CameraPanel", () => {
     expect(screen.getByText("wrist_camera").closest("figcaption")?.title).toContain("12 skipped");
   });
 
+  it("says on hover what the bridge did with a camera's frames, and counts the pictures this page missed as not shown", () => {
+    const tally = { offered: 200, skipped: 0, superseded: 10, not_sent: 0, sent: 190 };
+    const counts = { stream: 1, read: 190, shown: 190, not_encoded: 0, unshown: 0, sent: 150, thinned: 25, dropped: 15 };
+    render(CameraPanel, { cameras: [camera({ bitmap: bitmap(640, 480), counts })], tallies: { wrist_camera: tally } });
+    const title = screen.getByText("wrist_camera").closest("figcaption")?.title ?? "";
+    expect(title).toContain("Viewer bridge: 190 frames read\nThis page: 150 pictures sent");
+    expect(title).toContain("15 missed while this page was slow");
+    // 10 replaced on the way to the bridge and 15 missed here: 25 of 200.
+    expect(screen.getByText("25 not shown")).toBeTruthy();
+  });
+
   it("shows its own title in place of the camera's name", () => {
     render(CameraPanel, { cameras: [camera({ bitmap: bitmap(640, 480) })], title: "Wrist" });
     expect(screen.getByText("Wrist").classList.contains("name")).toBe(true);

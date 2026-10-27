@@ -2161,8 +2161,13 @@ test("the demo's wrist camera is shown live beside the arm", async ({ page }) =>
   // Beside the robot, which still moves.
   await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible();
   // Its caption says on hover what became of its frames on their way to
-  // the page; the side panel's loss table doesn't.
+  // the page, in capture and in the viewer bridge, and of its pictures for
+  // this page; the side panel's loss table doesn't.
   await expect(figure.locator("figcaption")).toHaveAttribute("title", /Live view: .+ of .+ frames sent/);
+  await expect(figure.locator("figcaption")).toHaveAttribute(
+    "title",
+    /Viewer bridge: [\d\s,]+ frames read.*\nThis page: [\d\s,]+ pictures sent/,
+  );
   await open(page, /^Live/);
   await expect(page.locator("aside").getByRole("row", { name: /wrist_camera/ })).toBeVisible();
   await expect(page.locator("aside").getByText(/^Live view:/)).toHaveCount(0);

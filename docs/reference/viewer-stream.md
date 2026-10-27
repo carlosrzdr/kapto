@@ -134,6 +134,25 @@ and `"unshown": null` when the camera's pictures show again. A page
 connecting is told each camera that can't be shown right after the opening
 message.
 
+Once a second, if they changed, a page is told its cameras' counts, as
+text: for each camera the opening names, what the bridge did with its
+frames since it started, and what became of its pictures for this page
+since it connected.
+
+```json
+{"camera_counts": [{"stream": 1, "read": 300, "shown": 120, "not_encoded": 180, "unshown": 0, "sent": 100, "thinned": 20, "dropped": 0}]}
+```
+
+| Field | Counts |
+|---|---|
+| `read` | Frames the bridge read from capture |
+| `shown` | Pictures made of them for the pages: passed on as they are, or encoded from raw pixels |
+| `not_encoded` | Raw frames not encoded, as no page's share wanted their picture |
+| `unshown` | Frames whose picture can't be shown |
+| `sent` | Pictures sent to this page |
+| `thinned` | Pictures held back for the camera's share of this page's, a newer one sent instead |
+| `dropped` | Pictures this page was too slow for, and missed |
+
 A page says how wide it draws each camera, in device pixels, as text, and
 again whenever that changes; 0 for a camera it doesn't draw:
 

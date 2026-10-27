@@ -39,6 +39,25 @@ export interface CameraSaid {
   unshown: string | null;
 }
 
+/** What became of a camera's frames in the bridge, and of its pictures for this page. */
+export interface CameraCounts {
+  stream: number;
+  /** Frames read from capture. */
+  read: number;
+  /** Pictures made of them: passed on as they are, or encoded from raw pixels. */
+  shown: number;
+  /** Raw frames not encoded, as no page's share wanted their picture. */
+  not_encoded: number;
+  /** Frames whose picture can't be shown. */
+  unshown: number;
+  /** Pictures sent to this page. */
+  sent: number;
+  /** Pictures held back for the camera's share of this page's, a newer one sent instead. */
+  thinned: number;
+  /** Pictures this page was too slow for, and missed. */
+  dropped: number;
+}
+
 /** One stream's sample: the extremes of the messages it summarises. */
 export interface Sample {
   stream: number;
@@ -270,6 +289,8 @@ export function watchStream(
     onpicture?: (picture: Picture) => void;
     /** What the bridge says of a camera whose pictures can't be shown, or can again. */
     oncamera?: (said: CameraSaid) => void;
+    /** What became of each camera's frames in the bridge and its pictures for this page, now and then as that changes. */
+    oncounts?: (counts: CameraCounts[]) => void;
   },
 ): Watched {
   let socket: WebSocket | null = null;
@@ -293,6 +314,7 @@ export function watchStream(
             error?: { id: number | null; message: string };
             marks?: Mark[];
             camera?: CameraSaid;
+            camera_counts?: CameraCounts[];
           };
           if (said.links !== undefined) {
             handlers.onopening(said as Opening);
@@ -300,6 +322,8 @@ export function watchStream(
             handlers.onmarks?.(said.marks);
           } else if (said.camera) {
             handlers.oncamera?.(said.camera);
+          } else if (said.camera_counts) {
+            handlers.oncounts?.(said.camera_counts);
           } else if (said.error) {
             const id = said.error.id;
             if (id !== null && waiting.has(id)) {

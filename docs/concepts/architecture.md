@@ -462,7 +462,10 @@ camera's share allows its next, only its newest waits, so with more
 cameras each is shown less often while the robot's frames, on the same
 connection, aren't held up; pictures held back are counted apart from
 those a slow page missed. A frame that can't be shown, such as an
-encoding the bridge doesn't encode, is counted and named to the page. The
+encoding the bridge doesn't encode, is counted and named to the page.
+Once a second, when they changed, each page is told each camera's counts:
+frames read, made into pictures, not encoded and unshown in the bridge,
+and pictures sent, thinned and missed for that page. The
 live view shows each camera's newest picture above the plots, with how long
 it took to reach the page: decoded by the browser in a worker off the
 page's main thread, one at a time per camera, so a slow browser shows

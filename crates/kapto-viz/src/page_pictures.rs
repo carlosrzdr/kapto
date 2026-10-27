@@ -64,6 +64,17 @@ pub enum Offered {
     Unshown,
 }
 
+/// What became of one camera's pictures for one page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PageCounts {
+    /// Pictures taken to be sent to the page.
+    pub sent: u64,
+    /// Pictures held back for the camera's share, a newer one sent instead.
+    pub thinned: u64,
+    /// Pictures the page was too slow for, and missed.
+    pub dropped: u64,
+}
+
 /// One page's pictures waiting for their camera's share.
 #[derive(Debug)]
 pub struct Waiting {
@@ -79,6 +90,8 @@ pub struct Waiting {
     /// How wide, in device pixels, the page draws each camera, once it has
     /// said; 0 for one it doesn't draw.
     widths: BTreeMap<u16, u32>,
+    /// What became of each camera's pictures for the page.
+    counts: BTreeMap<u16, PageCounts>,
 }
 
 impl Waiting {
@@ -93,7 +106,15 @@ impl Waiting {
             newest: BTreeMap::new(),
             due: BTreeMap::new(),
             widths: BTreeMap::new(),
+            counts: BTreeMap::new(),
         }
+    }
+
+    /// What became of each camera's pictures for the page, by its stream:
+    /// only cameras offered one.
+    #[must_use]
+    pub fn counts(&self) -> &BTreeMap<u16, PageCounts> {
+        &self.counts
     }
 
     /// Takes how wide the page draws each camera, `(stream, width)`, in
@@ -161,7 +182,7 @@ impl Waiting {
             return Offered::Unshown;
         }
         let due_from = self.due_from(stream);
-        match self.newest.insert(stream, (picture, now)) {
+        let offered = match self.newest.insert(stream, (picture, now)) {
             None => Offered::Waits,
             Some((_, offered)) => {
                 // Due once offered and its camera's share allowed one.
@@ -172,7 +193,14 @@ impl Waiting {
                     Offered::Thinned
                 }
             }
+        };
+        let counts = self.counts.entry(stream).or_default();
+        match offered {
+            Offered::Thinned => counts.thinned += 1,
+            Offered::Dropped => counts.dropped += 1,
+            Offered::Waits | Offered::Unshown => {}
         }
+        offered
     }
 
     /// The pictures whose camera's share allows one at `now`, taken.
@@ -193,6 +221,7 @@ impl Waiting {
                     _ => now + self.interval,
                 };
                 self.due.insert(stream, next);
+                self.counts.entry(stream).or_default().sent += 1;
                 self.newest.remove(&stream).map(|(picture, _)| picture)
             })
             .collect()
@@ -254,6 +283,15 @@ mod tests {
         assert_eq!(waiting.offer(1, picture(5), at(260)), Offered::Thinned);
         assert_eq!(waiting.offer(1, picture(6), at(400)), Offered::Dropped);
         assert_eq!(waiting.take_due(at(410)), [picture(6)]);
+
+        // Each camera's are counted for the page.
+        let counts = |sent, thinned, dropped| PageCounts {
+            sent,
+            thinned,
+            dropped,
+        };
+        assert_eq!(waiting.counts()[&1], counts(3, 2, 1));
+        assert_eq!(waiting.counts()[&2], counts(1, 0, 0));
     }
 
     #[test]

@@ -612,6 +612,80 @@ fn a_camera_a_page_doesnt_draw_is_not_sent_and_leaves_its_share_to_the_others() 
     std::fs::remove_dir_all(folder).unwrap();
 }
 
+/// The page's cameras' counts once `until` holds of them, past everything
+/// else.
+fn counts_until(page: &mut Page, until: impl Fn(&Value) -> bool) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        assert!(Instant::now() < deadline, "the counts never came");
+        if let Message::Text(text) = page.read().unwrap()
+            && let Ok(said) = serde_json::from_str::<Value>(&text)
+            && let Some(counts) = said.get("camera_counts")
+            && until(counts)
+        {
+            return counts.clone();
+        }
+    }
+}
+
+#[test]
+fn a_page_is_told_what_the_bridge_did_with_each_cameras_frames_and_its_pictures() {
+    let folder = scratch("bridge-pictures-counts");
+    // One picture a second for each camera, none kept for looking back
+    // after the first, so most frames are held back for the page.
+    let share = PageShare {
+        pictures_per_second: 2,
+        camera_max_fps: 1,
+    };
+    let hour = Duration::from_secs(3_600);
+    let (bridge, settings, mut capture) = bridge_keeping(&folder, share, hour);
+    let (mut page, _) = watch(settings.stream_port);
+    for shade in 1..=3 {
+        capture.send(1, &compressed_image(&a_jpeg(shade)));
+        capture.send(2, &a_raw_frame(shade));
+    }
+    until_read(&bridge, 6);
+    // Each picture made for the page is in the end sent to it, thinned or
+    // dropped; the compressed camera's are all made, the raw one's only as
+    // a share wants them, the others counted as not encoded.
+    let number = |value: &Value| value.as_u64().unwrap();
+    let page_total = |camera: &Value| {
+        number(&camera["sent"]) + number(&camera["thinned"]) + number(&camera["dropped"])
+    };
+    let counts = counts_until(&mut page, |counts| {
+        counts
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|camera| page_total(camera) == number(&camera["shown"]))
+    });
+    let (compressed, raw) = (&counts[0], &counts[1]);
+    assert_eq!(
+        [number(&compressed["stream"]), number(&raw["stream"])],
+        [1, 2]
+    );
+    assert_eq!(
+        [
+            number(&compressed["read"]),
+            number(&compressed["shown"]),
+            number(&compressed["not_encoded"]),
+        ],
+        [3, 3, 0]
+    );
+    assert_eq!(raw["read"], 3);
+    assert_eq!(number(&raw["shown"]) + number(&raw["not_encoded"]), 3);
+    assert!(
+        number(&compressed["sent"]) >= 1 && number(&raw["sent"]) >= 1,
+        "{counts}"
+    );
+    assert_eq!(
+        [number(&compressed["unshown"]), number(&raw["unshown"])],
+        [0, 0]
+    );
+    drop(bridge);
+    std::fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn a_page_connecting_after_every_page_closed_waits_for_a_raw_cameras_next_frame() {
     let folder = scratch("bridge-pictures-stale");

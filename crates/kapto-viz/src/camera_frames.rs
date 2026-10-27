@@ -34,7 +34,7 @@ use kapto_core::ClockSample;
 use kapto_core::clock::monotonic_now;
 
 use crate::picture::{CameraKind, PictureFormat, Pictures};
-use crate::stream::{Photographer, picture_message};
+use crate::stream::{Counted, Photographer, picture_message};
 use kapto_capture::tap::prepare_socket_path;
 
 /// How often the thread looks whether the bridge is stopping, while it
@@ -199,6 +199,7 @@ impl Reader {
             let read = self.fill(&mut connection, &mut buffer);
             if read {
                 self.stats.frames.fetch_add(1, Ordering::Relaxed);
+                self.photographer.count(frame.stream, Counted::Read);
                 self.hand(frame.stream, kind, frame.recv_time.as_nanos(), &buffer);
             }
             self.buffer = buffer;
@@ -253,6 +254,7 @@ impl Reader {
         let Some(width) = look_back else {
             if !page {
                 self.stats.not_encoded.fetch_add(1, Ordering::Relaxed);
+                self.photographer.count(stream, Counted::NotEncoded);
             }
             return;
         };
@@ -261,6 +263,7 @@ impl Reader {
             Err(why) if !page => {
                 self.photographer.unshown(stream, Some(&why.to_string()));
                 self.stats.unshown.fetch_add(1, Ordering::Relaxed);
+                self.photographer.count(stream, Counted::Unshown);
             }
             // Told already, as a page wanted it.
             Ok(None) | Err(_) => {}
@@ -328,10 +331,12 @@ impl Reader {
                 }
                 self.photographer.unshown(stream, None);
                 self.stats.shown.fetch_add(1, Ordering::Relaxed);
+                self.photographer.count(stream, Counted::Shown);
             }
             Err(why) => {
                 self.photographer.unshown(stream, Some(&why.to_string()));
                 self.stats.unshown.fetch_add(1, Ordering::Relaxed);
+                self.photographer.count(stream, Counted::Unshown);
             }
         }
     }

@@ -3,7 +3,7 @@
 
 import type { LiveViewCounts } from "../api-types";
 import { count } from "../format";
-import type { CameraSaid, Opening, Picture } from "./stream";
+import type { CameraCounts, CameraSaid, Opening, Picture } from "./stream";
 
 /**
  * Above this delay, in milliseconds, from Kapto receiving a message to the
@@ -34,9 +34,32 @@ export function tallied(camera: LiveViewCounts): string {
   return `Live view: ${parts.join(" · ")}`;
 }
 
-/** How many of a camera's frames the live view didn't show, once that is worth saying; `null` until then. */
-export function notShown(camera: LiveViewCounts): number | null {
-  const missed = camera.superseded + camera.skipped;
+/** What the bridge did with a camera's frames, and with its pictures for this page, in words; only what happened. */
+export function bridgeTallied(counts: CameraCounts): string {
+  const bridge = [`${count(counts.read)} frames read`];
+  if (counts.not_encoded > 0) {
+    bridge.push(`${count(counts.not_encoded)} not encoded, no page wanting them`);
+  }
+  if (counts.unshown > 0) {
+    bridge.push(`${count(counts.unshown)} that can't be shown`);
+  }
+  const page = [`${count(counts.sent)} pictures sent`];
+  if (counts.thinned > 0) {
+    page.push(`${count(counts.thinned)} held back for its share of the page's pictures`);
+  }
+  if (counts.dropped > 0) {
+    page.push(`${count(counts.dropped)} missed while this page was slow`);
+  }
+  return `Viewer bridge: ${bridge.join(" · ")}\nThis page: ${page.join(" · ")}`;
+}
+
+/**
+ * How many of a camera's frames the live view didn't show, once that is
+ * worth saying; `null` until then: those skipped or replaced on their way
+ * to the bridge, and the pictures this page was too slow for.
+ */
+export function notShown(camera: LiveViewCounts, counts: CameraCounts | null = null): number | null {
+  const missed = camera.superseded + camera.skipped + (counts?.dropped ?? 0);
   return camera.offered > 0 && missed / camera.offered > NOT_SHOWN_HINT ? missed : null;
 }
 
@@ -53,6 +76,8 @@ export interface Shown {
   unshown: string | null;
   /** Pictures shown, for the page's tests. */
   pictures: number;
+  /** Live, what became of its frames in the bridge and its pictures for this page, once the bridge says. */
+  counts?: CameraCounts | null;
   /** In a replay, which frame shows, numbered from 0, of how many. */
   frame?: { n: number; of: number } | null;
   /** Looking back at the live view: when Kapto received the frame of the picture kept that shows, UTC milliseconds. */
@@ -94,6 +119,11 @@ export function withPicture(
     pictures: camera.pictures + 1,
   };
   return { cameras: cameras.map((each) => (each === camera ? shown : each)), replaced: camera.bitmap };
+}
+
+/** `cameras` with what the bridge `counted` of each. */
+export function withCounts(cameras: Shown[], counted: CameraCounts[]): Shown[] {
+  return cameras.map((each) => ({ ...each, counts: counted.find((counts) => counts.stream === each.stream) ?? each.counts ?? null }));
 }
 
 /** `cameras` with what the bridge `said` of one of them. */

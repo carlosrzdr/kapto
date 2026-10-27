@@ -25,7 +25,7 @@
   import PanelTitle from "./PanelTitle.svelte";
   import PlotPanel from "./PlotPanel.svelte";
   import Timeline from "./Timeline.svelte";
-  import { camerasOf, Decoder, LATE_MS, type Shown, withPicture, withSaid } from "./viewer/cameras";
+  import { camerasOf, Decoder, LATE_MS, type Shown, withCounts, withPicture, withSaid } from "./viewer/cameras";
   import { CameraWidths } from "./viewer/camera-widths";
   import { type Item, MarkLog } from "./viewer/marks";
   import { OffThreadDecoder } from "./viewer/pictures-off-thread";
@@ -1834,6 +1834,9 @@
       onpicture: (picture) => pictures.add(picture, Date.now()),
       oncamera: (said) => {
         cameras = withSaid(cameras, said);
+      },
+      oncounts: (counted) => {
+        cameras = withCounts(cameras, counted);
       },
       onclosed: () => {
         closed = true;

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { camerasOf, Decoder, withPicture, withSaid } from "./cameras";
+import { bridgeTallied, camerasOf, Decoder, withCounts, withPicture, withSaid } from "./cameras";
 import type { Opening, Picture } from "./stream";
 
 const opening: Opening = {
@@ -56,6 +56,19 @@ describe("cameras", () => {
     expect(cameras[0]?.unshown).toBe("raw pictures in `yuv422`");
     cameras = withSaid(cameras, { stream: 1, unshown: null });
     expect(cameras[0]?.unshown).toBeNull();
+  });
+
+  it("carry what the bridge counted of each, and say it, only what happened", () => {
+    const counts = { stream: 1, read: 300, shown: 120, not_encoded: 180, unshown: 0, sent: 100, thinned: 20, dropped: 0 };
+    const cameras = withCounts(camerasOf(opening), [counts, { ...counts, stream: 7 }]);
+    expect(cameras[0]?.counts).toEqual(counts);
+    expect(bridgeTallied(counts)).toBe(
+      "Viewer bridge: 300 frames read · 180 not encoded, no page wanting them\n" +
+        "This page: 100 pictures sent · 20 held back for its share of the page's pictures",
+    );
+    expect(bridgeTallied({ ...counts, not_encoded: 0, unshown: 3, thinned: 0, dropped: 4 })).toBe(
+      "Viewer bridge: 300 frames read · 3 that can't be shown\nThis page: 100 pictures sent · 4 missed while this page was slow",
+    );
   });
 });
 

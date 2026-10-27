@@ -20,6 +20,7 @@
 //! pictures a second ([`PageShare`]), only its newest waiting meanwhile,
 //! and each camera's newest kept for a page that connects.
 
+use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -38,7 +39,7 @@ use tungstenite::{Bytes, Message, WebSocket};
 use crate::camera_history::{CameraHistory, CameraHistorySettings, Kept, smaller};
 use crate::history::{History, MAX_POINTS, Record, SampleRecord, pose};
 use crate::marks::{Mark, Marks, message};
-use crate::page_pictures::{Offered, PageShare, Waiting};
+use crate::page_pictures::{Offered, PageCounts, PageShare, Waiting};
 use crate::picture::{Picture, PictureFormat};
 use crate::plots::Plots;
 
@@ -77,6 +78,8 @@ const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const QUESTION_POLL: Duration = Duration::from_millis(20);
 /// How long a question may take to arrive whole once it has begun.
 const READ_TIMEOUT: Duration = Duration::from_secs(2);
+/// How often a page is told its cameras' counts, when they changed.
+const COUNTS_EVERY: Duration = Duration::from_secs(1);
 
 /// What a page is told first, as text: the stream's version, the order of
 /// the poses in each frame and the names of each stream's values.
@@ -275,6 +278,8 @@ struct Shared {
     share: Arc<Mutex<PageShare>>,
     /// The cameras the opening names, by their stream.
     camera_streams: Arc<[u16]>,
+    /// What the bridge did with each camera's frames.
+    camera_counts: Arc<Mutex<BTreeMap<u16, CameraCounts>>>,
     /// The pictures kept of each camera, for pages looking back.
     camera_history: Arc<Mutex<CameraHistory>>,
 }
@@ -282,8 +287,35 @@ struct Shared {
 /// What a page connecting is told of the cameras straight away.
 #[derive(Debug, Default)]
 struct Cameras {
-    newest: std::collections::BTreeMap<u16, Bytes>,
-    unshown: std::collections::BTreeMap<u16, String>,
+    newest: BTreeMap<u16, Bytes>,
+    unshown: BTreeMap<u16, String>,
+}
+
+/// What the bridge did with one camera's frames, for every page.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CameraCounts {
+    /// Frames read from capture.
+    pub read: u64,
+    /// Pictures made of them for the pages: passed on as they are, or
+    /// encoded from raw pixels.
+    pub shown: u64,
+    /// Raw frames not encoded, as no page's share wanted their picture.
+    pub not_encoded: u64,
+    /// Frames whose picture can't be shown.
+    pub unshown: u64,
+}
+
+/// A step in a camera's frame's way through the bridge, counted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Counted {
+    /// Read from capture.
+    Read,
+    /// Made into a picture for the pages.
+    Shown,
+    /// A raw frame no page wanted, not encoded.
+    NotEncoded,
+    /// Its picture can't be shown.
+    Unshown,
 }
 
 /// The stream's listener and the pages connected to it.
@@ -330,6 +362,7 @@ impl FrameStream {
             pictures_thinned: Arc::default(),
             share: Arc::default(),
             camera_streams,
+            camera_counts: Arc::default(),
             camera_history: Arc::new(Mutex::new(CameraHistory::new(
                 CameraHistorySettings::default(),
             ))),
@@ -472,6 +505,19 @@ impl Photographer {
         }
     }
 
+    /// Counts `what` for camera `stream`'s frame.
+    pub fn count(&self, stream: u16, what: Counted) {
+        let mut counts = lock(&self.shared.camera_counts);
+        let counts = counts.entry(stream).or_default();
+        let counter = match what {
+            Counted::Read => &mut counts.read,
+            Counted::Shown => &mut counts.shown,
+            Counted::NotEncoded => &mut counts.not_encoded,
+            Counted::Unshown => &mut counts.unshown,
+        };
+        *counter += 1;
+    }
+
     /// Whether a page's share of camera `stream` takes a picture within
     /// `ahead`, when its next frame is expected. Making a raw frame's
     /// picture is costly, and isn't worth it otherwise.
@@ -608,6 +654,34 @@ pub fn looked_back_message(id: u32, stream: u16, kept: Option<&Kept>) -> Bytes {
     bytes.extend(u32::try_from(jpeg.len()).unwrap_or(u32::MAX).to_le_bytes());
     bytes.extend(jpeg);
     Bytes::from(bytes)
+}
+
+/// What a page is told of its cameras' counts, as text: for each camera
+/// the opening names, what the bridge did with its frames, and what became
+/// of its pictures for this page.
+fn counts_message(
+    cameras: &[u16],
+    bridge: &BTreeMap<u16, CameraCounts>,
+    page: &BTreeMap<u16, PageCounts>,
+) -> String {
+    let each: Vec<_> = cameras
+        .iter()
+        .map(|stream| {
+            let bridge = bridge.get(stream).copied().unwrap_or_default();
+            let page = page.get(stream).copied().unwrap_or_default();
+            serde_json::json!({
+                "stream": stream,
+                "read": bridge.read,
+                "shown": bridge.shown,
+                "not_encoded": bridge.not_encoded,
+                "unshown": bridge.unshown,
+                "sent": page.sent,
+                "thinned": page.thinned,
+                "dropped": page.dropped,
+            })
+        })
+        .collect();
+    serde_json::json!({"camera_counts": each}).to_string()
 }
 
 /// What a page is told of a camera that isn't shown, or is again, as text.
@@ -777,11 +851,7 @@ fn serve_page(
             return Ok(());
         }
     }
-    converse(
-        &mut socket,
-        (&frames, &marks, (&pictures, &shared.pictures_sent)),
-        (&shared.history, &shared.camera_history),
-    );
+    converse(&mut socket, (&frames, &marks), &pictures, shared);
     // Gone now, not when a frame next finds it gone: capture is told at
     // once that its cameras' frames are wanted less often.
     let mut cameras = lock(&shared.cameras);
@@ -827,21 +897,22 @@ struct CameraWidth {
     width: u32,
 }
 
-/// Writes the page every frame and mark it is handed, and each camera's
-/// picture as its share allows, and answers what it asks, until it goes
-/// away. After each frame, or a moment without one, the
+/// Writes the page every frame and mark it is handed, each camera's
+/// picture as its share allows, and its cameras' counts as they change,
+/// and answers what it asks, until it goes away. After each frame, or a
+/// moment without one, the
 /// page is looked at, without waiting, for a question: a page streamed to
 /// without pause still has its questions answered, and a frame never waits
 /// for one.
 fn converse(
     socket: &mut WebSocket<TcpStream>,
-    (frames, marks, (pictures, sent)): (
-        &Receiver<Bytes>,
-        &Receiver<String>,
-        (&Mutex<Waiting>, &AtomicU64),
-    ),
-    histories: (&Mutex<History>, &Mutex<CameraHistory>),
+    (frames, marks): (&Receiver<Bytes>, &Receiver<String>),
+    pictures: &Mutex<Waiting>,
+    shared: &Shared,
 ) {
+    let histories = (&*shared.history, &*shared.camera_history);
+    let mut counted = Instant::now();
+    let mut counts_said = String::new();
     loop {
         match frames.recv_timeout(QUESTION_POLL) {
             Ok(frame) => {
@@ -862,7 +933,20 @@ fn converse(
             if socket.send(Message::Binary(picture)).is_err() {
                 return;
             }
-            sent.fetch_add(1, Ordering::Relaxed);
+            shared.pictures_sent.fetch_add(1, Ordering::Relaxed);
+        }
+        if !shared.camera_streams.is_empty() && counted.elapsed() >= COUNTS_EVERY {
+            counted = Instant::now();
+            let counts = {
+                let bridge = lock(&shared.camera_counts);
+                counts_message(&shared.camera_streams, &bridge, lock(pictures).counts())
+            };
+            if counts != counts_said {
+                if socket.send(Message::text(counts.clone())).is_err() {
+                    return;
+                }
+                counts_said = counts;
+            }
         }
         // Every question waiting, not only the first: questions sent
         // together arrive in one read, and those after the first are then
