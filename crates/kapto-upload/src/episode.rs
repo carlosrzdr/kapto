@@ -42,7 +42,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
 use kapto_core::{ErrorCode, KaptoError, hex};
-use kapto_store::manifest::{FileEntry, MANIFEST_FILE, Manifest};
+use kapto_store::manifest::{FileEntry, Manifest};
 use kapto_store::upload_marker::{SUCCESS_FILE, UploadMarker};
 use object_store::multipart::{MultipartStore, PartId};
 use object_store::path::Path;
@@ -317,16 +317,15 @@ pub async fn upload_episode(
 ///
 /// # Errors
 ///
-/// `upload.episode_unreadable` if its manifest can't be read.
+/// `upload.episode_unreadable` if its manifest can't be read, or is of a
+/// format or version this Kapto doesn't read.
 pub fn marker_of(
     folder: &std::path::Path,
     robot: Option<String>,
     uploaded_utc_ns: i64,
 ) -> Result<UploadMarker, KaptoError> {
-    let bytes =
-        std::fs::read(folder.join(MANIFEST_FILE)).map_err(|error| unreadable(folder, &error))?;
-    let manifest: Manifest =
-        serde_json::from_slice(&bytes).map_err(|error| unreadable(folder, &error))?;
+    let (manifest, bytes) =
+        Manifest::read_with_bytes(folder).map_err(|error| unreadable(folder, &error.message()))?;
     Ok(UploadMarker::new(
         &manifest,
         &bytes,
@@ -876,6 +875,25 @@ mod tests {
             .write(&folder)
             .unwrap();
         folder
+    }
+
+    #[test]
+    fn a_manifest_of_another_format_or_a_newer_version_is_never_uploaded() {
+        let folder = episode("marker-of-version");
+        let manifest = folder.join(kapto_store::manifest::MANIFEST_FILE);
+        let text = std::fs::read_to_string(&manifest).unwrap();
+        for (from, to) in [
+            ("\"version\": 1", "\"version\": 2"),
+            ("\"format\": \"kapto.manifest\"", "\"format\": \"other\""),
+        ] {
+            assert!(text.contains(from), "{text}");
+            std::fs::write(&manifest, text.replace(from, to)).unwrap();
+            let error = marker_of(&folder, None, 7).unwrap_err();
+            assert_eq!(error.code(), ErrorCode::UploadEpisodeUnreadable, "{to}");
+            assert!(error.message().contains("this Kapto reads"), "{error}");
+        }
+        std::fs::write(&manifest, text).unwrap();
+        assert!(marker_of(&folder, None, 7).is_ok());
     }
 
     /// Gives the other futures a turn: wakes itself at once and is ready

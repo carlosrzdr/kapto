@@ -146,6 +146,16 @@ impl Manifest {
     /// `manifest.unreadable` if it is missing, isn't valid JSON, or isn't a
     /// manifest of a version this code knows.
     pub fn read(dir: &Path) -> Result<Self, KaptoError> {
+        Self::read_with_bytes(dir).map(|(manifest, _)| manifest)
+    }
+
+    /// As [`Manifest::read`], with the file's bytes as read: what an
+    /// upload's marker records the hash of.
+    ///
+    /// # Errors
+    ///
+    /// As [`Manifest::read`].
+    pub fn read_with_bytes(dir: &Path) -> Result<(Self, Vec<u8>), KaptoError> {
         let path = dir.join(MANIFEST_FILE);
         let unreadable = |detail: String| {
             KaptoError::new(ErrorCode::ManifestUnreadable)
@@ -161,7 +171,7 @@ impl Manifest {
                 manifest.format, manifest.version
             )));
         }
-        Ok(manifest)
+        Ok((manifest, text))
     }
 
     /// How the files in `dir` differ from this manifest, if they do.
