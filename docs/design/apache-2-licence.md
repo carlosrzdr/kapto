@@ -12,7 +12,12 @@ from patent claims.
 All of Kapto is licensed under the **Apache License 2.0**: code, build files,
 sample robot packages and documentation. Contributions are accepted under the
 same licence. Dependencies must have permissive licences, which the
-dependency check enforces.
+dependency check enforces: `cargo deny` for the Rust crates, and for the
+UI's npm packages, which ship inside the binary too, a check in
+`cargo xtask ci` holding them to the same list in `deny.toml`. A licence
+allowed only for some packages says why: the bundled fonts' SIL Open Font
+License, and the Mozilla Public License of a build tool none of whose code
+is in the UI.
 
 ## Consequences
 

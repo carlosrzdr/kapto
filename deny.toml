@@ -1,4 +1,6 @@
-# Dependency policy, checked by `cargo xtask ci` with cargo-deny.
+# Dependency policy, checked by `cargo xtask ci` with cargo-deny. The UI's
+# npm packages are held to the same licences, by `cargo xtask ci`'s
+# "UI licences" step.
 
 [graph]
 all-features = true
@@ -33,6 +35,11 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "CC0-1.0",
+    # Public-domain-like variants of MIT and BSD, and the Blue Oak Model
+    # Licence: permissive, no more asked than MIT asks.
+    "0BSD",
+    "MIT-0",
+    "BlueOak-1.0.0",
     # The Boost licence: permissive, no notice needed in binaries.
     "BSL-1.0",
     # Mozilla's root certificates as data (`webpki-root-certs`, through the

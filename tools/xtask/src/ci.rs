@@ -10,7 +10,7 @@
 use std::ffi::OsString;
 use std::process::{Command, ExitCode};
 
-use crate::{agents, links, reference, repo_root};
+use crate::{agents, links, npm_licences, reference, repo_root};
 
 /// A group of checks. CI runs `check` and `test` as separate jobs so the fast
 /// static checks report first.
@@ -133,6 +133,11 @@ const FUZZ_DEPENDENCY_POLICY: Step = Step {
     },
 };
 
+const UI_LICENCES: Step = Step {
+    name: "UI licences",
+    action: Action::Internal(ui_licences_are_allowed),
+};
+
 // Every crate's documentation, warnings as errors: broken intra-doc links,
 // in private items too, and public items linking to private ones, which
 // would be dead links in the published pages. Private items aren't
@@ -218,6 +223,7 @@ pub(crate) fn steps(group: Group) -> Vec<&'static Step> {
         &RELEASE_WITHOUT_DEVELOPMENT,
         &DEPENDENCY_POLICY,
         &FUZZ_DEPENDENCY_POLICY,
+        &UI_LICENCES,
         &RUSTDOC,
         &GENERATED_PAGES,
         &LINKS,
@@ -306,6 +312,14 @@ fn generated_pages_are_current() -> bool {
         eprintln!("{path} is out of date. Run `cargo xtask gen` and commit the result.");
     }
     stale.is_empty()
+}
+
+fn ui_licences_are_allowed() -> bool {
+    let problems = npm_licences::problems(&repo_root());
+    for problem in &problems {
+        eprintln!("{problem}");
+    }
+    problems.is_empty()
 }
 
 fn agents_file_is_current() -> bool {
@@ -410,6 +424,7 @@ mod tests {
                 "release without development features",
                 "dependency policy",
                 "fuzz targets' dependency policy",
+                "UI licences",
                 "rustdoc",
                 "generated pages",
                 "links",
@@ -437,6 +452,7 @@ mod tests {
                 "release without development features",
                 "dependency policy",
                 "fuzz targets' dependency policy",
+                "UI licences",
                 "rustdoc",
                 "generated pages",
                 "links",

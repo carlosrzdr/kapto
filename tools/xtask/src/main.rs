@@ -14,6 +14,7 @@ mod demo;
 mod fuzz;
 mod golden;
 mod links;
+mod npm_licences;
 mod reference;
 mod ros2;
 mod storage;
