@@ -77,7 +77,7 @@
   import UploadsPanel from "./lib/UploadsPanel.svelte";
   import { type Playback, type Played, type Replaying, replayItems } from "./lib/viewer/replay";
   import { SimulatedTime } from "./lib/viewer/simulated";
-  import { oneAtATime } from "./lib/poll";
+  import { oneAtATime, Pace } from "./lib/poll";
   import Tabs from "./lib/Tabs.svelte";
   import { shortcut, SHORTCUTS } from "./lib/keys";
 
@@ -197,6 +197,12 @@
 
   /** How often the status is asked for. */
   const POLL_MS = 1000;
+  /** The status and the rest asked for every round, or less often while Kapto doesn't answer: at most 5 s apart. */
+  const pace = new Pace(5);
+  /** Rounds since the open episode's uploads were last asked for while none of them was going. */
+  let settledRounds = 0;
+  /** How many rounds apart an open episode's uploads are asked for while none is going or waiting. */
+  const SETTLED_ROUNDS = 10;
 
   let kapto = $state("");
   /** A problem that stops the page working at all. */
@@ -440,12 +446,14 @@
       status = next;
       problem = null;
       statusFailure = null;
+      pace.answered(true);
       if (ended != null && next.capture.episode !== ended) {
         void refreshEpisodes();
       }
     } catch (error) {
       problem = failure(error);
       statusFailure = problem;
+      pace.answered(false);
     }
   }
 
@@ -482,9 +490,12 @@
     } catch {
       // Shown as last known; the status request reports why Kapto doesn't answer.
     }
-    // The open episode's, as they go up.
+    // The open episode's, as they go up; once none is going or waiting,
+    // only now and then, for what still changes: deleted here once verified.
     const id = openEpisode?.id;
-    if (id) {
+    const going = uploads === null || uploads.waiting > 0 || uploads.uploads.some((upload) => upload.episode === id);
+    settledRounds = going ? 0 : settledRounds + 1;
+    if (id && (going || settledRounds % SETTLED_ROUNDS === 0)) {
       try {
         const episodeUploads = await getEpisodeUploads(id);
         if (openEpisode?.id === id) {
@@ -694,6 +705,7 @@
 
   onMount(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
+    let looked: (() => void) | undefined;
     // An episode may start or end from elsewhere: `kapto episode`, the API,
     // another browser, or be recovered when capture starts again. The list
     // follows at once.
@@ -723,11 +735,25 @@
           .then((loaded) => (settings = loaded))
           .catch((error) => (problem = failure(error)));
         const polls = [refresh, refreshProcesses, refreshStorage, refreshUploads, refreshUnchecked, refreshReplay].map(oneAtATime);
-        timer = setInterval(() => polls.forEach((poll) => poll()), POLL_MS);
+        timer = setInterval(() => {
+          // A page no one looks at asks nothing; looked at again, it asks at the next round.
+          if (!document.hidden && pace.due()) {
+            polls.forEach((poll) => poll());
+          }
+        }, POLL_MS);
+        looked = () => {
+          if (!document.hidden) {
+            pace.now();
+          }
+        };
+        document.addEventListener("visibilitychange", looked);
       })
       .catch((error) => (fatal = failure(error)));
     return () => {
       clearInterval(timer);
+      if (looked) {
+        document.removeEventListener("visibilitychange", looked);
+      }
       unwatch();
     };
   });

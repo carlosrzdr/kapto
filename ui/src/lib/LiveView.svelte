@@ -139,9 +139,17 @@
   /** The simulation's time now, in words, while it is followed live. */
   let simulatedNow = $state<string | null>(null);
 
-  /** How many times the robot's views were drawn, and the frame whose poses they showed last, for the page's tests. */
-  let draws = $state(0);
-  let drawnFrame = $state(0);
+  /**
+   * How many times the robot's views were drawn, and the frame whose poses
+   * they showed last, for the page's tests: plain numbers, written as
+   * attributes once per draw by `writeCounted`, so counting them doesn't
+   * change the page between two draws.
+   */
+  let draws = 0;
+  let drawnFrame = 0;
+  /** The element the page's tests read the counts on, and what it was last told. */
+  let countedOn: HTMLElement | null = null;
+  let countedSaid = "";
 
   /** A robot panel on the page: where it is in the layout, and the view the layout gives it. */
   interface RobotSlot {
@@ -227,8 +235,8 @@
   /** Live, the median delay to the page, in milliseconds; said beside "Live" only above `LATE_MS`. */
   let delayMs = $state<number | null>(null);
   const late = $derived(said === "Live" && delayMs !== null && delayMs > LATE_MS);
-  /** Frames received, for the page's tests. */
-  let frames = $state(0);
+  /** Frames received, for the page's tests; written as `draws` is. */
+  let frames = 0;
   /** Each stream's plots, made from the stream's opening message. */
   let plots = $state.raw<PlotStream[]>([]);
   /** Each camera with its newest picture, named by the stream's opening message. */
@@ -918,6 +926,11 @@
   const fromMs = $derived(replay === null && spanMs === ALL_MS ? recordingSince : null);
   /** The oldest and newest moments the bridge keeps, as far as the page knows. */
   let keptMs = $state<[number, number] | null>(null);
+  /**
+   * Live, when the newest frame was received: ahead of `keptMs` by less than
+   * a pixel of the timeline, which needn't be drawn again for every frame.
+   */
+  let newestReceivedMs: number | null = null;
   /** How far back the bridge keeps, from its opening message. */
   let historyMs = 0;
   let historySeconds = $state(0);
@@ -1017,6 +1030,29 @@
     return keptMs !== null && keptMs[1] - Math.max(keptMs[0], fromMs ?? keptMs[0]) > PAGE_KEEPS_MS;
   }
 
+  /** The widest the timeline is drawn, in pixels: what `keptMs` moves by a pixel of. */
+  const TIMELINE_PIXELS = 2000;
+
+  /**
+   * Live, moves `keptMs` up to the newest frame received: always if
+   * `exact`, else once its end would move by a pixel of the timeline. The
+   * bridge keeps up to its history behind the newest; its answers say
+   * exactly. A replay's span is its episode's.
+   */
+  function keepUp(exact: boolean) {
+    if (replay || newestReceivedMs === null) {
+      return;
+    }
+    const newest = Math.max(newestReceivedMs, keptMs?.[1] ?? 0);
+    if (keptMs && !exact && newest - keptMs[1] < (keptMs[1] - keptMs[0]) / TIMELINE_PIXELS) {
+      return;
+    }
+    const oldest = keptMs ? Math.max(keptMs[0], newest - historyMs) : newest;
+    if (keptMs?.[0] !== oldest || keptMs[1] !== newest) {
+      keptMs = [oldest, newest];
+    }
+  }
+
   /** Fills the plots, and while paused the robot, from the stretch ending at `endMs`. */
   function lookBack(endMs: number) {
     // A replay whose view isn't made has no values to show yet.
@@ -1111,6 +1147,7 @@
     closeCameras();
     drawRobotOf(null);
     keptMs = null;
+    newestReceivedMs = null;
     backToNow();
     measureKept();
   }
@@ -1158,6 +1195,7 @@
     // A stretch asked for to follow now isn't the moment held.
     questions.forget();
     paused = true;
+    keepUp(true);
     cursorMs = keptMs?.[1] ?? null;
     if (cursorMs !== null) {
       lookBack(cursorMs);
@@ -1248,6 +1286,7 @@
     // A stretch of the span before, answered late, isn't this span's.
     questions.forget();
     spanMs = ms;
+    keepUp(true);
     if (!paused && !beyondPage()) {
       lookedBack = null;
     }
@@ -1259,18 +1298,39 @@
 
   /** What the robot's first view says of it, for the page's tests. */
   const liveData = $derived({
-    "data-frames": frames,
     "data-showing": paused && cursorMs !== null ? String(Math.round(cursorMs)) : "live",
     "data-playing": playing ? "yes" : "no",
     "data-looked-back": lookedBack === null ? "no" : "yes",
     "data-environment": drawn,
     "data-framings": framings,
-    "data-draws": draws,
-    "data-drawn-frame": drawnFrame,
     "data-replay": replay?.id ?? "",
     "data-robot": robotOf,
     "data-delay-ms": delayMs ?? "",
   });
+
+  /** Writes the counts for the page's tests on `countedOn`, if they changed. */
+  function writeCounted() {
+    const said = `${frames} ${draws} ${drawnFrame}`;
+    if (countedOn === null || said === countedSaid) {
+      return;
+    }
+    countedSaid = said;
+    countedOn.setAttribute("data-frames", String(frames));
+    countedOn.setAttribute("data-draws", String(draws));
+    countedOn.setAttribute("data-drawn-frame", String(drawnFrame));
+  }
+
+  /** Makes `element` the one the counts are written on, while it is on the page. */
+  function counted(element: HTMLElement) {
+    countedOn = element;
+    countedSaid = "";
+    writeCounted();
+    return () => {
+      if (countedOn === element) {
+        countedOn = null;
+      }
+    };
+  }
 
   /** How many recent delays the shown one is the median of. */
   const DELAYS = 60;
@@ -1543,6 +1603,8 @@
       if (playing && started) {
         const played = playedTo(started, performance.now(), speed);
         const to = simulatedTime ? simulatedTime.receiveAt(played) : played;
+        // Caught up with now as it is, not as the timeline last showed it.
+        keepUp(true);
         const newest = keptMs?.[1];
         if (newest !== undefined && to >= newest && replay) {
           // Its last moment: held there.
@@ -1642,6 +1704,7 @@
         draws += 1;
         drawnFrame = posedFrame;
       }
+      writeCounted();
     };
     draw();
 
@@ -1734,6 +1797,7 @@
     // as when an episode starts.
     let seconds = 0;
     const following = setInterval(() => {
+      keepUp(true);
       const newest = keptMs?.[1];
       if (!paused && beyondPage() && newest !== undefined) {
         lookBack(newest);
@@ -1814,13 +1878,11 @@
         if (said !== simulatedNow) {
           simulatedNow = said;
         }
-        // The bridge keeps up to its history behind the newest; its
-        // answers say exactly. A replay's span is its episode's.
         if (replay) {
           return;
         }
-        const oldest = keptMs ? Math.max(keptMs[0], received.receivedMs - historyMs) : received.receivedMs;
-        keptMs = [oldest, Math.max(received.receivedMs, keptMs?.[1] ?? 0)];
+        newestReceivedMs = Math.max(received.receivedMs, newestReceivedMs ?? received.receivedMs);
+        keepUp(false);
         delays.push(Date.now() - received.receivedMs);
         if (delays.length > DELAYS) {
           delays.shift();
@@ -1958,7 +2020,7 @@
 {/snippet}
 {#if firstRobot === null}
   <!-- No panel shows the robot: what the page's tests read of it stays, drawing nothing. -->
-  <div class="live" hidden title="Live view of the robot" {...liveData}></div>
+  <div class="live" hidden title="Live view of the robot" {...liveData} {@attach counted}></div>
 {/if}
 <div
   class="columns"
@@ -2063,6 +2125,7 @@
               class="slot live"
               title={first ? "Live view of the robot" : "Another view of the robot"}
               {...data}
+              {@attach first && counted}
               {@attach robotSlot(() => place, () => at, () => panel.view)}
             >
               <div class="orbit"></div>
