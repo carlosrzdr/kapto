@@ -373,7 +373,8 @@ pub fn recorded_span(path: &Path) -> Option<(u64, u64)> {
 }
 
 /// The recording's summary, read from its end; `None` if it has none.
-fn read_summary(file: &mut File) -> Result<Option<Summary>, mcap::McapError> {
+pub(crate) fn read_summary(file: &mut File) -> Result<Option<Summary>, mcap::McapError> {
+    // Its size holds every record's length to what is left of the file.
     let size = file.metadata()?.len();
     let mut reader =
         SummaryReader::new_with_options(SummaryReaderOptions::default().with_file_size(size));

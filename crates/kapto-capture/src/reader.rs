@@ -410,28 +410,8 @@ pub fn recorded_channels(path: &Path) -> Result<Vec<ChannelSummary>, KaptoError>
 /// The channels listed in the summary section, or `None` if there is none
 /// (or it can't be read).
 fn channels_from_summary(path: &Path) -> Option<Vec<ChannelSummary>> {
-    use std::io::Seek;
-
-    use mcap::sans_io::summary_reader::{SummaryReadEvent, SummaryReader, SummaryReaderOptions};
-
     let mut file = File::open(path).ok()?;
-    // Its size holds every record's length to what is left of the file.
-    let size = file.metadata().ok()?.len();
-    let mut reader =
-        SummaryReader::new_with_options(SummaryReaderOptions::default().with_file_size(size));
-    while let Some(event) = reader.next_event() {
-        match event.ok()? {
-            SummaryReadEvent::ReadRequest(need) => {
-                let read = file.read(reader.insert(need)).ok()?;
-                reader.notify_read(read);
-            }
-            SummaryReadEvent::SeekRequest(to) => {
-                let position = file.seek(to).ok()?;
-                reader.notify_seeked(position);
-            }
-        }
-    }
-    let summary = reader.finish()?;
+    let summary = crate::seek::read_summary(&mut file).ok()??;
     let counts = summary
         .stats
         .as_ref()

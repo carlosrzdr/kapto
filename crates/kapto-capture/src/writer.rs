@@ -490,26 +490,12 @@ impl Recording {
         let log_time = u64::try_from(at_utc_ns).unwrap_or(0);
         let mut carried = Vec::new();
         for message in kept.messages() {
-            let Some(Some(channel)) = self.channels.get(usize::from(message.stream)).copied()
-            else {
-                continue;
-            };
             let received_utc_ns = self.clock.to_utc_ns(message.received);
-            let header = MessageHeader {
-                channel_id: channel.id,
-                sequence: channel.next_sequence,
-                log_time,
-                publish_time: message
-                    .source_time
-                    .unwrap_or_else(|| u64::try_from(received_utc_ns).unwrap_or(0)),
-            };
-            let written = match self.mcap.as_mut() {
-                Some(mcap) => mcap.write_to_known_channel(&header, message.payload),
-                None => return Err(self.earlier_failure()),
-            };
-            written.map_err(|error| self.fail(error))?;
-            if let Some(Some(written)) = self.channels.get_mut(usize::from(message.stream)) {
-                written.next_sequence = channel.next_sequence.wrapping_add(1);
+            let publish_time = message
+                .source_time
+                .unwrap_or_else(|| u64::try_from(received_utc_ns).unwrap_or(0));
+            if !self.put(message.stream, (log_time, publish_time), message.payload)? {
+                continue;
             }
             carried.push((message.stream, received_utc_ns));
         }
@@ -541,30 +527,46 @@ impl Recording {
             if let Some(gap) = &message.gap {
                 counters.add_gap(gap, message.received, from);
             }
-            let Some(Some(channel)) = self.channels.get(usize::from(message.stream)).copied()
-            else {
-                continue;
-            };
             let log_time = u64::try_from(self.clock.to_utc_ns(message.received)).unwrap_or(0);
-            let header = MessageHeader {
-                channel_id: channel.id,
-                sequence: channel.next_sequence,
-                log_time,
-                publish_time: message.source_time.unwrap_or(log_time),
-            };
-            let written = match self.mcap.as_mut() {
-                Some(mcap) => mcap.write_to_known_channel(&header, message.payload),
-                None => return Err(self.earlier_failure()),
-            };
-            written.map_err(|error| self.fail(error))?;
-            if let Some(Some(written)) = self.channels.get_mut(usize::from(message.stream)) {
-                written.next_sequence = channel.next_sequence.wrapping_add(1);
+            let publish_time = message.source_time.unwrap_or(log_time);
+            if !self.put(message.stream, (log_time, publish_time), message.payload)? {
+                continue;
             }
             counters.add_received_decoded(message.stream, 1);
             counters.take_back_decoded(message.stream, u64::from(message.undecoded));
             counters.add_written(message.stream, 1);
         }
         Ok(())
+    }
+
+    /// Writes one message of `stream` at `(log_time, publish_time)`, next in
+    /// its channel's sequence; `false` if the stream has no channel. Not for
+    /// batches, which [`Recording::write`] writes without looking each channel
+    /// up twice.
+    fn put(
+        &mut self,
+        stream: StreamIndex,
+        (log_time, publish_time): (u64, u64),
+        payload: &[u8],
+    ) -> Result<bool, KaptoError> {
+        let Some(Some(channel)) = self.channels.get(usize::from(stream)).copied() else {
+            return Ok(false);
+        };
+        let header = MessageHeader {
+            channel_id: channel.id,
+            sequence: channel.next_sequence,
+            log_time,
+            publish_time,
+        };
+        let written = match self.mcap.as_mut() {
+            Some(mcap) => mcap.write_to_known_channel(&header, payload),
+            None => return Err(self.earlier_failure()),
+        };
+        written.map_err(|error| self.fail(error))?;
+        if let Some(Some(written)) = self.channels.get_mut(usize::from(stream)) {
+            written.next_sequence = channel.next_sequence.wrapping_add(1);
+        }
+        Ok(true)
     }
 
     /// Writes every batch left in `handed` once its receiver has stopped,
