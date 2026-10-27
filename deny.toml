@@ -12,6 +12,12 @@ ignore = [
     # used by `mcap`, so none of its code is in Kapto's binaries. Revisit
     # when `mcap` replaces it.
     { id = "RUSTSEC-2024-0436", reason = "unmaintained compile-time macro used by mcap; no runtime code" },
+    # `chrono` and `humantime`, which wraps it, are unmaintained, not
+    # vulnerable. Only `object_store` uses them, for the dates and
+    # durations of its requests; its latest release still does. Revisit
+    # when `object_store` moves off them.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained, not vulnerable; only through object_store, whose latest release uses it" },
+    { id = "RUSTSEC-2026-0542", reason = "unmaintained, not vulnerable; only through object_store, whose latest release uses it" },
 ]
 
 [licenses]
