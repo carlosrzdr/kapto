@@ -381,7 +381,7 @@
     color: var(--text);
     font-family: var(--font-ui);
     transform: translate(-50%, -50%);
-    box-shadow: 0 16px 48px rgb(0 0 0 / 60%);
+    box-shadow: var(--shadow-dialog);
   }
   :global(.dialog-title) {
     margin: 0 0 var(--space-2);

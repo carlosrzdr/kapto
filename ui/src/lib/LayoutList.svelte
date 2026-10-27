@@ -203,7 +203,7 @@
     color: var(--text);
     font-family: var(--font-ui);
     font-size: var(--text-sm);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+    box-shadow: var(--shadow-floating);
   }
   :global(.layouts-menu .item) {
     display: flex;

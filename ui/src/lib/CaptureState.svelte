@@ -44,7 +44,7 @@
   {/if}
   {#if replay}
     <!-- The one way back, here whatever the page shows while the viewer isn't live. -->
-    <button type="button" class="back" title="Back to the live robot (Esc)" onclick={onlive}>Back to live</button>
+    <button type="button" class="back secondary" title="Back to the live robot (Esc)" onclick={onlive}>Back to live</button>
   {/if}
 </span>
 
@@ -87,15 +87,6 @@
     }
   }
   .back {
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
     font-weight: 400;
-    cursor: pointer;
   }
 </style>

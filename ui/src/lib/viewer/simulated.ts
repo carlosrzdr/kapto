@@ -160,7 +160,7 @@ export function simulatedLabel(moment: SimulatedMoment | null, fractionDigits = 
   if (moment === null) {
     return "—";
   }
-  const seconds = `${moment.seconds.toFixed(fractionDigits)} s`;
+  const seconds = `${moment.seconds.toFixed(fractionDigits)}\u00a0s`;
   return moment.segment === 0 ? seconds : `${seconds} after reset ${moment.segment}`;
 }
 
@@ -174,7 +174,7 @@ export function axisSimulated(moment: SimulatedMoment | null, step: number): str
   if (moment === null) {
     return "";
   }
-  const seconds = `${moment.seconds.toFixed(step < 10 ? 1 : 0)} s`;
+  const seconds = `${moment.seconds.toFixed(step < 10 ? 1 : 0)}\u00a0s`;
   return moment.segment === 0 ? seconds : `${seconds}\nafter reset ${moment.segment}`;
 }
 
@@ -236,7 +236,7 @@ export class LiveClock {
 
 /** The simulation's time now in words: `simulated 12.3 s`, or `simulation paused at 12.3 s`. */
 export function simulatedNowLabel(now: SimulatedNow): string {
-  const seconds = `${now.seconds.toFixed(1)} s`;
+  const seconds = `${now.seconds.toFixed(1)}\u00a0s`;
   return now.paused ? `simulation paused at ${seconds}` : `simulated ${seconds}`;
 }
 

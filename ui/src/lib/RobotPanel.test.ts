@@ -48,7 +48,7 @@ describe("RobotPanel", () => {
     const first = screen.getByRole("row", { name: /^joint_1/ });
     expect(first.textContent).toContain("-180 … 180°");
     expect(first.textContent).toContain("arm_joints.joint_positions[0]");
-    expect(screen.getByRole("row", { name: /^gripper not mapped/ }).textContent).toContain("0 … 40 mm");
+    expect(screen.getByRole("row", { name: /^gripper not mapped/ }).textContent).toContain("0 … 40\u00a0mm");
     expect(screen.getByRole("row", { name: /^gripper_mirror/ }).textContent).toContain("follows gripper");
   });
 
@@ -56,7 +56,7 @@ describe("RobotPanel", () => {
     render(RobotPanel, { robot });
     const stream = screen.getByRole("row", { name: /^arm_joints/ });
     expect(stream.textContent).toContain("udp 0.0.0.0:9000");
-    expect(stream.textContent).toContain("2000 Hz");
+    expect(stream.textContent).toContain("2000\u00a0Hz");
     expect(stream.textContent).toContain("struct: joint_positions[7] rad, gripper m");
   });
 

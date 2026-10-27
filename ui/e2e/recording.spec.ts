@@ -60,7 +60,7 @@ test("the page shows the robot's stream, records an episode and lists it", async
   // The robot, live in the page: its frames keep coming, and it says how
   // far behind Kapto it is.
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await expect(live).toHaveAttribute("data-delay-ms", /^\d+$/);
   const seen = Number(await live.getAttribute("data-frames"));
   await expect.poll(async () => Number(await live.getAttribute("data-frames"))).toBeGreaterThan(seen + 10);
@@ -516,7 +516,7 @@ test("a moment a check found opens the episode's replay just before it, and anot
   await expect(view).toHaveAttribute("data-replay", "");
   // The robot Kapto runs, drawn again.
   await expect(view).toHaveAttribute("data-robot", "live");
-  await expect(view.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(view.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   expect(elsewhere).toEqual([]);
 });
 
@@ -670,7 +670,7 @@ test("the live view pauses, looks back over the last minutes, and returns to now
   const elsewhere = requestsLeavingTheMachine(page);
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   // A few seconds kept to look back over.
   await page.waitForTimeout(5_000);
 
@@ -715,7 +715,7 @@ test("the live view pauses, looks back over the last minutes, and returns to now
   await page.getByRole("button", { name: "Back to now" }).click();
   await expect(live).toHaveAttribute("data-showing", "live");
   await expect(live).toHaveAttribute("data-looked-back", "no");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible();
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible();
 
   // Two minutes is more than the page keeps of its own: drawn live from
   // the bridge's last minutes.
@@ -731,7 +731,7 @@ test("events marked from the page and sent through the API show on the timeline,
   const elsewhere = requestsLeavingTheMachine(page);
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   const marks = page.getByRole("group", { name: "Mark what happened" });
   const timeline = page.getByRole("group", { name: "What happened" });
 
@@ -822,7 +822,7 @@ test("an environment is placed around the robot, kept in the browser after a rel
   const elsewhere = requestsLeavingTheMachine(page);
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await page.getByRole("button", { name: "Environment" }).click();
   const environment = page.getByRole("region", { name: "Environment" });
 
@@ -848,7 +848,7 @@ test("an environment is placed around the robot, kept in the browser after a rel
 
   // Kept in this browser.
   await page.reload();
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await expect(live).toHaveAttribute("data-environment", "2");
   await page.getByRole("button", { name: "Environment (2)" }).click();
   await environment.getByRole("button", { name: "Table" }).click();
@@ -878,7 +878,7 @@ test("the robot is framed as it stands, kept in view as it moves, and framed aga
   const panels = page.getByRole("group", { name: "The view's panels" });
   const live = panels.getByTitle("Live view of the robot");
   const other = panels.getByTitle("Another view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   // Framed once, as it first stands.
   await expect(live).toHaveAttribute("data-framings", "1");
   const scene = await (await page.request.get("/api/robot/scene")).json();
@@ -951,7 +951,7 @@ test("the robot framed while its view has no size is drawn once the view is show
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await expect.poll(() => drawnShare(live), { message: "the robot drawn as the page opens" }).toBeGreaterThan(0.02);
   // Hidden, its size is none, and framing it then must not leave it out of sight once shown.
   await live.evaluate((view) => ((view as HTMLElement).style.display = "none"));
@@ -967,7 +967,7 @@ test("an operator records, looks back and comes back to now from the keyboard, a
   const elsewhere = requestsLeavingTheMachine(page);
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(3_000);
 
   // The keys, listed on ? and hidden on Esc.
@@ -1013,7 +1013,7 @@ test("the side panel folds to a strip for a wider view, by its button or P, kept
   const elsewhere = requestsLeavingTheMachine(page);
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
-  await expect(live.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(live.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   const width = async () => (await live.boundingBox())?.width ?? 0;
   const open = await width();
   const panel = page.getByRole("tabpanel");
@@ -1137,7 +1137,7 @@ test("a package's own layout arranges the view, a panel naming what the package 
   );
   await expect(panels.getByRole("region", { name: "Plot of role:gripper.opening" })).toBeVisible();
   // The robot, moved to the second column, still moves.
-  await expect(panels.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(panels.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   await expect(panels.getByRole("region", { name: "What happened" })).toBeVisible();
   // Nothing the layout leaves out is shown: not the demo's wrist camera.
   await expect(panels.getByRole("region", { name: "Cameras" })).toHaveCount(0);
@@ -1979,7 +1979,7 @@ test("the robot is seen from two sides at once, both views moving with it, and a
   const panels = page.getByRole("group", { name: "The view's panels" });
   const front = panels.getByTitle("Live view of the robot");
   const top = panels.getByTitle("Another view of the robot");
-  await expect(front.getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(front.getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   // Each panel draws the robot, from its own side: the two pictures differ.
   await expect.poll(() => drawnShare(front), { message: "the robot drawn from the front" }).toBeGreaterThan(0.02);
   await expect.poll(() => drawnShare(top), { message: "the robot drawn from above" }).toBeGreaterThan(0.02);
@@ -2019,7 +2019,7 @@ test("where an operator leaves a view of the robot while arranging is kept with 
   ]);
   const panels = page.getByRole("group", { name: "The view's panels" });
   const other = panels.getByTitle("Another view of the robot");
-  await expect(panels.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 20_000 });
+  await expect(panels.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 20_000 });
   const turn = async () => {
     const box = (await other.locator(".orbit").boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.7);
@@ -2159,7 +2159,7 @@ test("the demo's wrist camera is shown live beside the arm", async ({ page }) =>
   // How far behind it is, kept for whoever asks: said only once it is long.
   await expect(figure).toHaveAttribute("data-delay-ms", /^\d+$/);
   // Beside the robot, which still moves.
-  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible();
+  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible();
   // Its caption says on hover what became of its frames on their way to
   // the page, in capture and in the viewer bridge, and of its pictures for
   // this page; the side panel's loss table doesn't.
@@ -2195,10 +2195,10 @@ test("a live view far behind Kapto says by how much, and a camera whose frames t
   await page.goto("/");
   const live = page.getByTitle("Live view of the robot");
   const late = live.locator(".said .late");
-  await expect(late).toHaveText(/^ · \d{4} ms$/, { timeout: 20_000 });
+  await expect(late).toHaveText(/^ · \d{4}\u00a0ms$/, { timeout: 20_000 });
   expect(Number(await live.getAttribute("data-delay-ms"))).toBeGreaterThan(150);
   const figure = page.getByRole("region", { name: "Cameras" }).locator("figure").first();
-  await expect(figure.getByText(/^\d{4} ms$/)).toBeVisible();
+  await expect(figure.getByText(/^\d{4}\u00a0ms$/)).toBeVisible();
   await expect(figure.getByText("300 not shown")).toBeVisible();
 });
 
@@ -2244,7 +2244,7 @@ test("a camera whose pictures can't be shown says why instead", async ({ page })
   await expect(cameras.getByRole("status")).toHaveText(why, { timeout: 20_000 });
   await expect(cameras.getByRole("img")).toHaveCount(0);
   // The robot is shown all the same.
-  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible();
+  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible();
 });
 
 test("a replayed camera steps through every frame recorded, and says why one can't be shown", async ({ page }) => {
@@ -2399,11 +2399,11 @@ test("the live view says a simulation's time beside now, from the value its mapp
   await page.goto("/");
   await expect(page.getByText("Live, not recording")).toBeVisible();
   const moment = page.getByRole("slider", { name: "Moment shown" });
-  await expect(moment).toHaveAttribute("aria-valuetext", /^now · simulated \d+\.\d s$/, { timeout: 30_000 });
-  const first = Number((await moment.getAttribute("aria-valuetext"))?.match(/(\d+\.\d) s$/)?.[1]);
+  await expect(moment).toHaveAttribute("aria-valuetext", /^now · simulated \d+\.\d\u00a0s$/, { timeout: 30_000 });
+  const first = Number((await moment.getAttribute("aria-valuetext"))?.match(/(\d+\.\d)\u00a0s$/)?.[1]);
   // It moves on with the clock.
   await expect
-    .poll(async () => Number((await moment.getAttribute("aria-valuetext"))?.match(/(\d+\.\d) s$/)?.[1]))
+    .poll(async () => Number((await moment.getAttribute("aria-valuetext"))?.match(/(\d+\.\d)\u00a0s$/)?.[1]))
     .toBeGreaterThan(first);
   // Looking back, the moment shown is said instead.
   await page.locator(".timeline").getByRole("button", { name: "Pause", exact: true }).click();

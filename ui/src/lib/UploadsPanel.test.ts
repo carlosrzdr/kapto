@@ -115,7 +115,7 @@ describe("UploadsPanel", () => {
     render(UploadsPanel, props());
     const row = screen.getByRole("listitem", { name: "ep_going to archive" });
     // 60 MiB left at 2 MiB/s.
-    expect(row.textContent).toContain("40 MiB of 100 MiB · 2.0 MiB/s · 0:30 left");
+    expect(row.textContent).toContain("40\u00a0MiB of 100\u00a0MiB · 2.0\u00a0MiB/s · 0:30 left");
   });
 
   it("shows a failed upload with why, and retries its episode when asked", async () => {

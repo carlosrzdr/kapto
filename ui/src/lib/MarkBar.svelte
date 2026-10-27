@@ -118,7 +118,7 @@
     }))}
     onchange={(value) => (chosen = value)}
   />
-  <button type="button" disabled={kind === undefined || sending} onclick={() => kind && mark(kind)}>{action}</button>
+  <button type="button" class="secondary" disabled={kind === undefined || sending} onclick={() => kind && mark(kind)}>{action}</button>
   {#if said}
     <span class="said" class:failed role="status">{said}</span>
   {/if}
@@ -134,15 +134,6 @@
   }
   button {
     min-width: 6.5rem;
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   .said {
     color: var(--muted);

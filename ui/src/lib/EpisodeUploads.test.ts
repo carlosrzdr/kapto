@@ -47,7 +47,7 @@ describe("EpisodeUploads", () => {
     expect(archive.textContent).toContain("uploaded 2026-03-25\u00a010:00:00");
     expect(archive.textContent).toContain("s3://robot-data/fleet-a/arm7/2026-03-25/ep1");
     const objects = within(archive).getByRole("table", { name: "Objects at archive" });
-    expect(within(objects).getByRole("row", { name: /recording\.mcap/ }).textContent).toContain("12 MiB");
+    expect(within(objects).getByRole("row", { name: /recording\.mcap/ }).textContent).toContain("12\u00a0MiB");
   });
 
   it("says why an upload failed, with its cause code", () => {
@@ -70,7 +70,7 @@ describe("EpisodeUploads", () => {
     const archive = screen.getByRole("region", { name: "Upload to archive" });
     const objects = within(archive).getByRole("table", { name: "Objects at archive" }).closest("details");
     expect(objects?.open).toBe(false);
-    expect(objects?.querySelector("summary")?.textContent).toMatch(/1\s+file · 12 MiB/);
+    expect(objects?.querySelector("summary")?.textContent).toMatch(/1\s+file · 12\u00a0MiB/);
     // The folder's URI stays out, to copy without opening anything.
     expect(within(archive).getByRole("button", { name: "Copy folder URI" }).closest("details")).toBeNull();
     const failure = screen.getByText(/failed: the store refused/);

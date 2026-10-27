@@ -115,13 +115,13 @@ export function replayItems(
       kind: SIMULATION_KIND,
       startMs: pause.start_utc_ns / 1e6,
       endMs: pause.end_utc_ns / 1e6,
-      label: `Simulation paused at ${(pause.simulated_ns / 1e9).toFixed(1)} s`,
+      label: `Simulation paused at ${(pause.simulated_ns / 1e9).toFixed(1)}\u00a0s`,
     })),
     ...(simulated?.resets ?? []).map((reset) => ({
       kind: SIMULATION_KIND,
       startMs: reset.at_utc_ns / 1e6,
       endMs: reset.at_utc_ns / 1e6,
-      label: `Simulation reset from ${(reset.from_ns / 1e9).toFixed(1)} s to ${(reset.to_ns / 1e9).toFixed(1)} s`,
+      label: `Simulation reset from ${(reset.from_ns / 1e9).toFixed(1)}\u00a0s to ${(reset.to_ns / 1e9).toFixed(1)}\u00a0s`,
     })),
   ];
   return [...commands, ...log.items, ...found, ...simulation].sort((a, b) => a.startMs - b.startMs);

@@ -773,7 +773,7 @@
     <p class="remedy">{fatal.remedy}</p>
     <p class="code">{fatal.code}</p>
     <!-- What the remedy says to do, at hand: the page asks Kapto again from the start. -->
-    <button type="button" class="reload" onclick={() => location.reload()}>Reload</button>
+    <button type="button" class="reload secondary" onclick={() => location.reload()}>Reload</button>
   </main>
 {:else}
   <header data-state={shellState} data-level={healthNow.level}>
@@ -1097,7 +1097,7 @@
     background: var(--raised);
     color: var(--text);
     font-family: var(--font-ui);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 0.6);
+    box-shadow: var(--shadow-floating);
   }
   :global(.keys h2) {
     margin: 0;
@@ -1174,18 +1174,7 @@
     font-family: var(--font-data);
   }
   .reload {
-    display: inline-flex;
-    align-items: center;
     gap: var(--space-2);
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   footer {
     padding: 0 1rem;

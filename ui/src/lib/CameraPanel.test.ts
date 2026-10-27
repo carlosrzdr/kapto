@@ -30,7 +30,7 @@ describe("CameraPanel", () => {
     expect(canvas("head_camera").width).toBe(320);
     expect(screen.queryByText(/ ms$/)).toBeNull();
     const caption = screen.getByText("wrist_camera").closest("figcaption");
-    expect(caption?.title).toMatch(/^24 ms from Kapto receiving the frame/);
+    expect(caption?.title).toMatch(/^24\u00a0ms from Kapto receiving the frame/);
     expect(caption?.closest("figure")?.dataset.delayMs).toBe("24");
     expect(screen.getByText("head_camera").closest("figure")?.dataset.delayMs).toBe("8");
   });

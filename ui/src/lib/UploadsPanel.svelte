@@ -81,7 +81,7 @@
       <li aria-label={destination.name} id={destinationAnchor(destination.name)} class="anchor" tabindex="-1">
         <div class="head">
           <strong>{destination.name}</strong>
-          <button type="button" disabled={tested === "testing"} aria-busy={tested === "testing"} onclick={() => void test(destination.name)}>
+          <button type="button" class="secondary" disabled={tested === "testing"} aria-busy={tested === "testing"} onclick={() => void test(destination.name)}>
             {tested === "testing" ? "Testing…" : "Test"}
           </button>
         </div>
@@ -144,7 +144,7 @@
             <p class="remedy">Queued to be tried again.</p>
           {:else}
             <p class="remedy">It is tried again by itself later, or now:</p>
-            <button type="button" disabled={retried === true} onclick={() => void retry(upload.episode)}>
+            <button type="button" class="secondary" disabled={retried === true} onclick={() => void retry(upload.episode)}>
               {retried === true ? "Retrying…" : "Retry now"}
             </button>
           {/if}
@@ -245,13 +245,5 @@
   }
   button {
     justify-self: start;
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
   }
 </style>

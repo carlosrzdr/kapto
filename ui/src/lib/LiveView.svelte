@@ -1343,7 +1343,7 @@
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(token("background", "#0b0c0d"));
+    scene.background = new THREE.Color(token("viewer", "#0d1011"));
     scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 2));
     const sun = new THREE.DirectionalLight(0xffffff, 1.5);
     sun.position.set(2, -3, 4);
@@ -2013,9 +2013,9 @@
   {#if first}
     <p
       class="said"
-      title="{delayMs === null ? 'From' : `${delayMs} ms from`} Kapto receiving a message to this page receiving it, on this computer's clock: on another computer, any difference between the two clocks is in it too"
+      title="{delayMs === null ? 'From' : `${delayMs}\u00a0ms from`} Kapto receiving a message to this page receiving it, on this computer's clock: on another computer, any difference between the two clocks is in it too"
     >
-      {said}{#if late}<span class="late">{` · ${delayMs} ms`}</span>{/if}
+      {said}{#if late}<span class="late">{` · ${delayMs}\u00a0ms`}</span>{/if}
     </p>
   {/if}
 {/snippet}

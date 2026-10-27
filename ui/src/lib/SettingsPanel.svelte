@@ -1,7 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import type { SettingsOverview } from "./api-types";
-  import { breakable } from "./format";
+  import Breakable from "./Breakable.svelte";
 
   interface Props {
     settings: SettingsOverview;
@@ -81,11 +81,11 @@
         {#each section.settings as setting (setting.key)}
           <tr class:changed={!setting.default} title={setting.help}>
             <th scope="row"
-              >{#each breakable(setting.key) as piece, index (index)}{piece}<wbr />{/each}{#if !setting.default}{" "}<span class="mark">changed</span>{/if}</th
+              ><Breakable text={setting.key} />{#if !setting.default}{" "}<span class="mark">changed</span>{/if}</th
             >
             <td>
               <span class="value"
-                >{#each breakable(setting.value) as piece, index (index)}{piece}<wbr />{/each}{#if setting.unit}{" "}<span class="unit"
+                ><Breakable text={setting.value} />{#if setting.unit}{" "}<span class="unit"
                     >{setting.unit}</span
                   >{/if}</span
               >

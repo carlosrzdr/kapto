@@ -23,7 +23,7 @@ describe("StorageSummary", () => {
     expect(screen.getByText("120 GiB free of 400 GiB")).toBeTruthy();
     const details = screen.getByText("Episodes and folder").closest("details");
     expect(details?.open).toBe(false);
-    expect(details?.textContent).toContain("12 · 3.4 GiB");
+    expect(details?.textContent).toContain("12 · 3.4\u00a0GiB");
     expect(details?.textContent).toContain("/var/lib/kapto");
     expect(screen.queryByText("Writing")).toBeNull();
   });

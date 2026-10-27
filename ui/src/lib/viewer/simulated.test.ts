@@ -27,8 +27,8 @@ function run(...segments: [number, number][][]): SimulatedRun {
 }
 
 describe("a replay in simulated time", () => {
-  // 1 s as received before the clock, half real time for 2 s, paused 3 s,
-  // half again for 2 s, reset to 0, real time for 1 s; 1 s after it.
+  // 1\u00a0s as received before the clock, half real time for 2\u00a0s, paused 3\u00a0s,
+  // half again for 2\u00a0s, reset to 0, real time for 1\u00a0s; 1\u00a0s after it.
   const time = new SimulatedTime(
     run(
       [
@@ -79,9 +79,9 @@ describe("a replay in simulated time", () => {
   });
 
   it("says the simulation's time, with the segment after a reset", () => {
-    expect(simulatedLabel(time.at(at(2)))).toBe("0.5 s");
-    expect(simulatedLabel(time.at(at(4)))).toBe("1.0 s");
-    expect(simulatedLabel(time.at(at(8.505)))).toBe("0.5 s after reset 1");
+    expect(simulatedLabel(time.at(at(2)))).toBe("0.5\u00a0s");
+    expect(simulatedLabel(time.at(at(4)))).toBe("1.0\u00a0s");
+    expect(simulatedLabel(time.at(at(8.505)))).toBe("0.5\u00a0s after reset 1");
     expect(simulatedLabel(time.at(at(0.5)))).toBe("—");
   });
 });
@@ -97,9 +97,9 @@ describe("a run without the points of its segments", () => {
 
 describe("an axis in the simulation's time", () => {
   it("says seconds to a tenth unless its ticks are far apart, and the segment after a reset", () => {
-    expect(axisSimulated({ segment: 0, seconds: 12.34 }, 2)).toBe("12.3 s");
-    expect(axisSimulated({ segment: 0, seconds: 12.34 }, 30)).toBe("12 s");
-    expect(axisSimulated({ segment: 2, seconds: 3 }, 1)).toBe("3.0 s\nafter reset 2");
+    expect(axisSimulated({ segment: 0, seconds: 12.34 }, 2)).toBe("12.3\u00a0s");
+    expect(axisSimulated({ segment: 0, seconds: 12.34 }, 30)).toBe("12\u00a0s");
+    expect(axisSimulated({ segment: 2, seconds: 3 }, 1)).toBe("3.0\u00a0s\nafter reset 2");
     expect(axisSimulated(null, 1)).toBe("");
   });
 });
@@ -111,14 +111,14 @@ describe("a replay's marks of its simulation", () => {
     ran.resets = [{ at_utc_ns: T0 + 8 * S, from_ns: 2 * S, to_ns: 0 }];
     const items = replayItems(null, null, null, null, ran).filter((item) => item.kind === SIMULATION_KIND);
     expect(items).toEqual([
-      { kind: SIMULATION_KIND, startMs: T0_MS + 3_000, endMs: T0_MS + 6_000, label: "Simulation paused at 1.0 s" },
-      { kind: SIMULATION_KIND, startMs: T0_MS + 8_000, endMs: T0_MS + 8_000, label: "Simulation reset from 2.0 s to 0.0 s" },
+      { kind: SIMULATION_KIND, startMs: T0_MS + 3_000, endMs: T0_MS + 6_000, label: "Simulation paused at 1.0\u00a0s" },
+      { kind: SIMULATION_KIND, startMs: T0_MS + 8_000, endMs: T0_MS + 8_000, label: "Simulation reset from 2.0\u00a0s to 0.0\u00a0s" },
     ]);
   });
 });
 
 describe("a simulation's clock followed live", () => {
-  /** A clock read every 10 ms from `fromMs` to `toMs`, at `pace` of real time from `seconds`. */
+  /** A clock read every 10\u00a0ms from `fromMs` to `toMs`, at `pace` of real time from `seconds`. */
   function feed(clock: LiveClock, fromMs: number, toMs: number, seconds: number, pace: number) {
     for (let ms = fromMs; ms <= toMs; ms += 10) {
       clock.observe(ms, seconds + ((ms - fromMs) / 1000) * pace);
@@ -133,7 +133,7 @@ describe("a simulation's clock followed live", () => {
     const clock = new LiveClock();
     feed(clock, 0, 2_000, 0, 0.5);
     expect(clock.now(2_000, 10)).toEqual({ seconds: 1, paused: false });
-    expect(simulatedNowLabel(clock.now(2_000, 10)!)).toBe("simulated 1.0 s");
+    expect(simulatedNowLabel(clock.now(2_000, 10)!)).toBe("simulated 1.0\u00a0s");
   });
 
   it("reads as paused once it holds still or falls silent for long, and plays again when it moves", () => {
@@ -145,7 +145,7 @@ describe("a simulation's clock followed live", () => {
     }
     expect(clock.now(1_200, 10)?.paused).toBe(false);
     expect(clock.now(1_300, 10)).toEqual({ seconds: 1, paused: true });
-    expect(simulatedNowLabel(clock.now(1_300, 10)!)).toBe("simulation paused at 1.0 s");
+    expect(simulatedNowLabel(clock.now(1_300, 10)!)).toBe("simulation paused at 1.0\u00a0s");
     // Silent, the other streams going on.
     expect(clock.now(5_000, 10)?.paused).toBe(true);
     clock.observe(5_010, 1.01);
@@ -154,7 +154,7 @@ describe("a simulation's clock followed live", () => {
 
   it("holds still as long as the package's pause_silence says before it reads as paused", () => {
     const clock = new LiveClock();
-    // Moved every 100 ms: 10 times that is a second, 30 times three.
+    // Moved every 100\u00a0ms: 10 times that is a second, 30 times three.
     for (let ms = 0; ms <= 2_000; ms += 100) {
       clock.observe(ms, ms / 1000);
     }

@@ -45,6 +45,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     line-height: 1.4;
-    box-shadow: 0 4px 12px rgb(0 0 0 / 50%);
+    box-shadow: var(--shadow-floating);
   }
 </style>

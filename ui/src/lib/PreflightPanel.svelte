@@ -32,7 +32,7 @@
       Passed at <span class="when">{time(Date.parse(run.ran_at) * 1e6)}</span>
     </p>
     {#if !recording}
-      <button type="button" disabled={running || busy} aria-busy={running} onclick={onrun}>
+      <button type="button" class="secondary" disabled={running || busy} aria-busy={running} onclick={onrun}>
         {running ? "Running…" : "Run again"}
       </button>
     {/if}
@@ -62,13 +62,13 @@
 {/if}
 {#if !recording && (run === null || failed.length > 0)}
   <div class="actions">
-    <button type="button" disabled={running || busy} aria-busy={running} onclick={onrun}>
+    <button type="button" class="secondary" disabled={running || busy} aria-busy={running} onclick={onrun}>
       {running ? "Running…" : "Run again"}
     </button>
     {#if failed.length > 0}
       <button
         type="button"
-        class="anyway"
+        class="secondary anyway"
         disabled={running || busy}
         title="Start an episode, waiving {waive.join(', ')}: the episode says so"
         onclick={() => onrecordanyway(waive)}
@@ -131,17 +131,6 @@
     display: flex;
     gap: 0.5rem;
     margin-top: 0.6rem;
-  }
-  button {
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   /* Going ahead despite a problem: warned, never removing anything. */
   button.anyway {

@@ -86,7 +86,7 @@
       <strong>Replay</strong> of the episode recorded {label}
       {#if playback?.over}
         <span class="playback"><strong>Episode over</strong> · {duration(playback.length)}{counted}</span>
-        <button type="button" onclick={onplayagain}>Play again</button>
+        <button type="button" class="secondary" onclick={onplayagain}>Play again</button>
       {:else if playback}
         <span class="playback"
           >{playback.playing ? "Playing" : "Paused at"} {duration(playback.at)} of {duration(playback.length)}{counted}</span
@@ -158,16 +158,7 @@
     color: var(--text);
   }
   button {
-    height: var(--control-height);
     margin-left: 0.75rem;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   .bar :global(.simulated) {
     height: var(--control-height);

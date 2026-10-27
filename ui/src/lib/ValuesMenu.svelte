@@ -103,7 +103,7 @@
     color: var(--text);
     font-family: var(--font-ui);
     font-size: var(--text-xs);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+    box-shadow: var(--shadow-floating);
   }
   :global(.values-menu .heading) {
     margin: 0;

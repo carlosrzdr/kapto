@@ -26,7 +26,7 @@ test("a screenshot of each tab and state while Kapto runs", async ({ page }) => 
   // As the page opens: on the episodes, the header saying all is well.
   const chip = page.getByRole("banner").getByRole("button", { name: /^Health: / });
   await expect(chip).toHaveAccessibleName("Health: All well", { timeout: 60_000 });
-  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(5_000);
   await shot(page, "opened");
   // Live, opened from the header, once the stream's rate is known and the
@@ -499,7 +499,7 @@ test("a screenshot of each tab and state while Kapto runs", async ({ page }) => 
     answer.destinations[0].uploading += 1;
     await route.fulfill({ json: answer });
   });
-  await expect(page.getByText(/ MiB\/s · \d+:\d\d left$/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/\sMiB\/s · \d+:\d\d left$/)).toBeVisible({ timeout: 10_000 });
   await shotWhole(page, aside, "uploads-going");
   await page.unroute("**/api/uploads");
   // With no completeness marker written, which the page warns of.
@@ -769,7 +769,7 @@ test("a screenshot of the robot from two sides at once", async ({ page }) => {
     { width: 2, panels: [panel("plot", { fields: ["role:gripper.opening"] }), panel("camera", { stream: "wrist_camera" })] },
   ]);
   await expect(page.getByRole("button", { name: /^Layout: / })).toHaveAccessibleName("Layout: Two sides", { timeout: 60_000 });
-  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+ ms)?$/)).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTitle("Live view of the robot").getByText(/^Live( · \d+\sms)?$/)).toBeVisible({ timeout: 60_000 });
   await page.waitForTimeout(3_000);
   await shot(page, "live-two-views");
   await forgetLayouts(page);

@@ -60,7 +60,7 @@
     {@const counts = tally ? (camera.counts ?? null) : null}
     {@const missed = tally ? notShown(tally, counts) : null}
     {@const said = [
-      delay === null ? null : `${delay} ms from Kapto receiving the frame to this page receiving its picture, on this computer's clock`,
+      delay === null ? null : `${delay}\u00a0ms from Kapto receiving the frame to this page receiving its picture, on this computer's clock`,
       tally ? tallied(tally) : null,
       counts ? bridgeTallied(counts) : null,
     ].filter((line) => line !== null)}
@@ -101,7 +101,7 @@
           <span class="delay" title="A picture the live view kept of this camera, the nearest to the moment shown">at {clock(camera.keptAtMs)}</span>
         {/if}
         {#if delay !== null && delay > LATE_MS}
-          <span class="late">{delay} ms</span>
+          <span class="late">{delay}&nbsp;ms</span>
         {/if}
       </figcaption>
     </figure>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { StreamCounts } from "./api-types";
+  import Breakable from "./Breakable.svelte";
   import { count } from "./format";
   import { streamAnchor, streamState, type StreamState } from "./health";
 
@@ -30,9 +31,6 @@
   /** How a stream is arriving, by the same rule the health chip judges it. */
   const health = (stream: StreamCounts): StreamState | null =>
     streamState(rates[stream.stream], declared[stream.stream], kept[stream.stream]);
-
-  /** A stream's name in the pieces a line may break between: after each `_`. */
-  const words = (name: string): string[] => name.split(/(?<=_)/);
 
   /** What a stream's dot says, for a screen reader and on hover. */
   function said(state: StreamState, expected: number | null | undefined): string {
@@ -76,7 +74,7 @@
         <th scope="row">
           <span class="named"
             ><span class="name"
-              >{#each words(stream.stream) as word, index (index)}{#if index > 0}<wbr />{/if}{word}{/each}</span
+              ><Breakable text={stream.stream} /></span
             >{#if state}<span
                 class="dot {state}"
                 role="img"

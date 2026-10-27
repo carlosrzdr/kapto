@@ -194,7 +194,7 @@
   <div class="actions">
     <button
       type="button"
-      class="replay"
+      class="replay secondary"
       title={!episode.stored_here
         ? notHere
         : asked
@@ -301,7 +301,7 @@
         {#if failedUploads.length > 0}
           <button
             type="button"
-            class="retry"
+            class="retry secondary"
             disabled={retrying === true}
             aria-busy={retrying === true}
             title="Try its failed uploads again now"
@@ -599,18 +599,6 @@
     .summary ~ :global(*) {
       order: 2;
     }
-  }
-  .replay,
-  .retry {
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   .bin {
     clear: both;

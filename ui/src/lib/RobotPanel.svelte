@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { RobotJoint, RobotOverview, RobotStream, StreamValues } from "./api-types";
-  import { breakable, sentence } from "./format";
+  import Breakable from "./Breakable.svelte";
+  import { sentence } from "./format";
 
   interface Props {
     robot: RobotOverview;
@@ -44,7 +45,7 @@
   }
 
   function shown(joint: RobotJoint, value: number): string {
-    return joint.kind === "prismatic" ? `${(value * 1000).toFixed(1)} mm` : `${((value * 180) / Math.PI).toFixed(1)}°`;
+    return joint.kind === "prismatic" ? `${(value * 1000).toFixed(1)}\u00a0mm` : `${((value * 180) / Math.PI).toFixed(1)}°`;
   }
 
   const moving = $derived(robot.joints.filter((joint) => joint.kind !== "fixed"));
@@ -54,7 +55,7 @@
     if (joint.lower == null || joint.upper == null) {
       return joint.kind === "continuous" ? "unlimited" : "–";
     }
-    const [scale, unit] = joint.kind === "prismatic" ? [1000, " mm"] : [180 / Math.PI, "°"];
+    const [scale, unit] = joint.kind === "prismatic" ? [1000, "\u00a0mm"] : [180 / Math.PI, "°"];
     return `${(joint.lower * scale).toFixed(0)} … ${(joint.upper * scale).toFixed(0)}${unit}`;
   }
 
@@ -146,15 +147,15 @@
           {stream.name}
           <span class="source">{stream.input}</span>
         </th>
-        <td class="range">{stream.rate_hz != null ? `${stream.rate_hz} Hz` : "–"}</td>
-        <td class="fields">{#each breakable(decoded(stream)) as piece, index (index)}{piece}<wbr />{/each}</td>
+        <td class="range">{stream.rate_hz != null ? `${stream.rate_hz}\u00a0Hz` : "–"}</td>
+        <td class="fields"><Breakable text={decoded(stream)} /></td>
       </tr>
     {/each}
   </tbody>
 </table>
 
 <p class="files" title="The files Kapto was started with">
-  {#each breakable(robot.files.urdf) as piece, index (index)}{piece}<wbr />{/each}
+  <Breakable text={robot.files.urdf} />
 </p>
 
 <style>

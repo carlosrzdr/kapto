@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AXIS_TIME_STEPS, axisTimes, axisTimesStep,breakable, bytes, cores, count, duration, figure, lasting, milliseconds, plain, rate, sentence, time } from "./format";
+import { AXIS_TIME_STEPS, axisTimes, axisTimesStep,breakable, bytes, count, duration, figure, lasting, milliseconds, plain, rate, sentence, time } from "./format";
 
 describe("format", () => {
   it("shows durations as minutes and seconds, with hours only when needed", () => {
@@ -22,15 +22,10 @@ describe("format", () => {
   });
 
   it("shows sizes in binary units, with a decimal below ten", () => {
-    expect(bytes(512)).toBe("512 B");
-    expect(bytes(87_203_840)).toBe("83 MiB");
-    expect(bytes(1_610_612_736)).toBe("1.5 GiB");
-    expect(bytes(-1)).toBe("0 B");
-  });
-
-  it("shows CPU use in cores, never as a percentage of the whole machine", () => {
-    expect(cores(0.26)).toBe("0.26 cores");
-    expect(cores(1.5)).toBe("1.50 cores");
+    expect(bytes(512)).toBe("512\u00a0B");
+    expect(bytes(87_203_840)).toBe("83\u00a0MiB");
+    expect(bytes(1_610_612_736)).toBe("1.5\u00a0GiB");
+    expect(bytes(-1)).toBe("0\u00a0B");
   });
 
   it("shows short times in milliseconds and long ones in seconds", () => {
@@ -54,7 +49,7 @@ describe("format", () => {
   });
 
   it("splits a message only after its names' dots, never inside a figure", () => {
-    expect(breakable("streams.complete: 0 messages in 5.0 s.")).toEqual(["streams.", "complete: 0 messages in 5.0 s."]);
+    expect(breakable("streams.complete: 0 messages in 5.0\u00a0s.")).toEqual(["streams.", "complete: 0 messages in 5.0\u00a0s."]);
   });
 
   it("shows a measured value to three significant figures, and large ones as counts", () => {

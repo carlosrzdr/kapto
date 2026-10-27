@@ -126,7 +126,7 @@ export function axisTimesStep(
   return { step: AXIS_TIME_STEPS[place]!, space: Math.max(rooms[place]!, below) };
 }
 
-/** Bytes in binary units: `87203840` → `83 MiB`, `1610612736` → `1.5 GiB`. */
+/** Bytes in binary units: `87203840` → `83 MiB`, `1610612736` → `1.5 GiB`; the unit after a space no line breaks at. */
 export function bytes(value: number): string {
   const units = ["B", "KiB", "MiB", "GiB", "TiB"];
   let size = Math.max(0, value);
@@ -136,15 +136,7 @@ export function bytes(value: number): string {
     unit += 1;
   }
   const digits = unit > 0 && size < 10 ? 1 : 0;
-  return `${size.toFixed(digits)} ${units[unit]}`;
-}
-
-/**
- * CPU use in cores, `0.26` → `0.26 cores`: a percentage would read as a
- * share of the whole machine, when it is of one core of several.
- */
-export function cores(value: number): string {
-  return `${value.toFixed(2)} cores`;
+  return `${size.toFixed(digits)}\u00a0${units[unit]}`;
 }
 
 /**

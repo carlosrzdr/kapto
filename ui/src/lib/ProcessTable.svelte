@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ProcessStatus } from "./api-types";
-  import { bytes, cores, duration } from "./format";
+  import { bytes, duration } from "./format";
   import { processAnchor } from "./health";
 
   interface Props {
@@ -30,7 +30,8 @@
     <tr>
       <th scope="col">Process</th>
       <th scope="col">State</th>
-      <th scope="col" title="In cores: 1.00 is one CPU core kept busy, of however many the machine has">CPU</th>
+      <!-- In cores, said once here, so a narrow panel breaks no figure from its unit: a percentage would read as a share of the whole machine. -->
+      <th scope="col" title="1.00 is one CPU core kept busy, of however many the machine has">CPU cores</th>
       <th scope="col">Memory</th>
       <th scope="col">Threads</th>
       <th scope="col">Restarts</th>
@@ -45,7 +46,7 @@
         <td class:problem={process.state === "restarting" || process.state === "stopped"} title={process.last_exit ? `Last ended: ${process.last_exit}` : undefined}>
           {state(process)}
         </td>
-        <td>{process.cpu_cores != null ? cores(process.cpu_cores) : unknown}</td>
+        <td>{process.cpu_cores != null ? process.cpu_cores.toFixed(2) : unknown}</td>
         <td>{process.memory_bytes != null ? bytes(process.memory_bytes) : unknown}</td>
         <td>{process.threads ?? unknown}</td>
         <td class:problem={process.restarts > 0} class:quiet={process.restarts === 0}>{process.restarts}</td>

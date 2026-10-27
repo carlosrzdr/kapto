@@ -110,9 +110,9 @@
 <div class="timeline">
   {#if paused}
     {#if playing}
-      <button type="button" title="Pause here (Space)" onclick={onhold}><Icon name="pause" /> Pause</button>
+      <button type="button" class="secondary" title="Pause here (Space)" onclick={onhold}><Icon name="pause" /> Pause</button>
     {:else}
-      <button type="button" title="Play back from here (Space)" onclick={onplay}><Icon name="play" /> Play</button>
+      <button type="button" class="secondary" title="Play back from here (Space)" onclick={onplay}><Icon name="play" /> Play</button>
     {/if}
     <Choice
       label="Speed"
@@ -124,10 +124,10 @@
     />
     <!-- Replaying, the header's Back to live is the one way back: said once. -->
     {#if !replaying}
-      <button type="button" title="Back to now (Esc)" onclick={onlive}>Back to now</button>
+      <button type="button" class="secondary" title="Back to now (Esc)" onclick={onlive}>Back to now</button>
     {/if}
   {:else}
-    <button type="button" title="Pause and look back (Space)" onclick={onpause} disabled={keptMs === null}
+    <button type="button" class="secondary" title="Pause and look back (Space)" onclick={onpause} disabled={keptMs === null}
       ><Icon name="pause" /> Pause</button
     >
   {/if}
@@ -170,15 +170,6 @@
   }
   button {
     min-width: 6.5rem;
-    height: var(--control-height);
-    padding: 0 var(--space-3);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius);
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: var(--text-sm);
-    cursor: pointer;
   }
   /* The marks' lane right on the track, so each is read against it. */
   .track {

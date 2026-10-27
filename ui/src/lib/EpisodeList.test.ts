@@ -92,7 +92,7 @@ describe("EpisodeList", () => {
   it("shows the open episode's size, durability, buffers and every stream's counts", () => {
     render(EpisodeList, { episodes: [summary], open: detail, onselect: vi.fn() });
     const details = screen.getByRole("region", { name: `Episode ${summary.id}` });
-    expect(details.textContent).toContain("10 MiB in 2 files");
+    expect(details.textContent).toContain("10\u00a0MiB in 2 files");
     expect(details.textContent).toContain("99 % within 520\u00a0ms");
     expect(details.textContent).toContain("peak 55 of 1022 batches");
     expect(details.textContent).toContain("steady");
@@ -136,7 +136,7 @@ describe("EpisodeList", () => {
     expect(cut?.querySelector(".recovered")).toBeTruthy();
     expect(cut?.textContent).toContain("loss unknown");
     const details = screen.getByRole("region", { name: `Episode ${salvaged.id}` });
-    expect(details.textContent).toContain("4.0 KiB cut off its end · last message at 1:02 · what it lost isn't known");
+    expect(details.textContent).toContain("4.0\u00a0KiB cut off its end · last message at 1:02 · what it lost isn't known");
     expect(details.textContent).toContain("not known for a recovered episode, nor its buffers and clock");
     expect(details.textContent).not.toContain("steady");
   });
