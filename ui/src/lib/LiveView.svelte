@@ -91,6 +91,8 @@
     layout?: ViewLayout | null;
     /** Each role and the value that plays it, for plots that name roles. */
     roles?: RobotRole[];
+    /** How many times its usual wait a simulation's clock holds still before it reads as paused, as the robot's package says; none before the robot is known. */
+    pauseSilence?: number | null;
     /** What a `health` panel shows: the streams' counts. */
     health?: Snippet;
     /** The robot package the view is for, whose layouts are offered and saved; none to arrange without one. */
@@ -109,6 +111,7 @@
     onleave = () => {},
     layout = null,
     roles = [],
+    pauseSilence = null,
     health,
     packageId = null,
     recordedOnly = [],
@@ -1784,7 +1787,7 @@
         if (received.poses) {
           pending = received.poses;
         }
-        const now = clock ? liveClock.now(received.receivedMs) : null;
+        const now = clock && pauseSilence ? liveClock.now(received.receivedMs, pauseSilence) : null;
         const said = now ? simulatedNowLabel(now) : null;
         if (said !== simulatedNow) {
           simulatedNow = said;

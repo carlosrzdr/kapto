@@ -126,14 +126,14 @@ describe("a simulation's clock followed live", () => {
   }
 
   it("says nothing before its first value", () => {
-    expect(new LiveClock().now(1_000)).toBeNull();
+    expect(new LiveClock().now(1_000, 10)).toBeNull();
   });
 
   it("says its newest time while it moves, at whatever pace", () => {
     const clock = new LiveClock();
     feed(clock, 0, 2_000, 0, 0.5);
-    expect(clock.now(2_000)).toEqual({ seconds: 1, paused: false });
-    expect(simulatedNowLabel(clock.now(2_000)!)).toBe("simulated 1.0 s");
+    expect(clock.now(2_000, 10)).toEqual({ seconds: 1, paused: false });
+    expect(simulatedNowLabel(clock.now(2_000, 10)!)).toBe("simulated 1.0 s");
   });
 
   it("reads as paused once it holds still or falls silent for long, and plays again when it moves", () => {
@@ -143,20 +143,31 @@ describe("a simulation's clock followed live", () => {
     for (let ms = 1_010; ms <= 1_200; ms += 10) {
       clock.observe(ms, 1);
     }
-    expect(clock.now(1_200)?.paused).toBe(false);
-    expect(clock.now(1_300)).toEqual({ seconds: 1, paused: true });
-    expect(simulatedNowLabel(clock.now(1_300)!)).toBe("simulation paused at 1.0 s");
+    expect(clock.now(1_200, 10)?.paused).toBe(false);
+    expect(clock.now(1_300, 10)).toEqual({ seconds: 1, paused: true });
+    expect(simulatedNowLabel(clock.now(1_300, 10)!)).toBe("simulation paused at 1.0 s");
     // Silent, the other streams going on.
-    expect(clock.now(5_000)?.paused).toBe(true);
+    expect(clock.now(5_000, 10)?.paused).toBe(true);
     clock.observe(5_010, 1.01);
-    expect(clock.now(5_020)).toEqual({ seconds: 1.01, paused: false });
+    expect(clock.now(5_020, 10)).toEqual({ seconds: 1.01, paused: false });
+  });
+
+  it("holds still as long as the package's pause_silence says before it reads as paused", () => {
+    const clock = new LiveClock();
+    // Moved every 100 ms: 10 times that is a second, 30 times three.
+    for (let ms = 0; ms <= 2_000; ms += 100) {
+      clock.observe(ms, ms / 1000);
+    }
+    expect(clock.now(3_200, 10)?.paused).toBe(true);
+    expect(clock.now(3_200, 30)?.paused).toBe(false);
+    expect(clock.now(5_200, 30)?.paused).toBe(true);
   });
 
   it("takes a reset as a move, its time going back", () => {
     const clock = new LiveClock();
     feed(clock, 0, 1_000, 5, 1);
     clock.observe(1_010, 0);
-    expect(clock.now(1_020)).toEqual({ seconds: 0, paused: false });
+    expect(clock.now(1_020, 10)).toEqual({ seconds: 0, paused: false });
   });
 });
 

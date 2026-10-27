@@ -79,7 +79,10 @@ back is a message out of order, left out. The mapping is worked
 out once, by the worker once the episode is finalised; a replay uses what
 the worker kept, so it plays in simulated time once the worker has run.
 Live, the page follows the newest clock values the viewer's bridge sends
-and judges a pause by the same rule.
+and judges a pause by the same rule, with the package's `pause_silence`,
+which the API gives with the robot: against the median of the clock's last
+32 waits between moves, and never sooner than a quarter of a second, so a
+clock that moves every few milliseconds doesn't flicker into a pause.
 
 **The episode's runtime state says how the simulation ran**, worked out
 by the worker once the episode is finalised, from the values its quality

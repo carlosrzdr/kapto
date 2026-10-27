@@ -15,7 +15,7 @@ pub use kapto_viz::page_layout::{
 };
 
 /// The robot and its streams, as `kapto serve` loaded them.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct RobotOverview {
     /// The robot's name in its description.
     pub name: String,
@@ -36,6 +36,11 @@ pub struct RobotOverview {
     pub roles: Vec<RobotRole>,
     /// How the live view is arranged.
     pub layout: ViewLayout,
+    /// How many times longer than its clock usually waits between moves a
+    /// simulation's clock (the field given `time.simulated`) holds still
+    /// before it reads as paused: the package's `simulated.pause_silence`,
+    /// as the worker judges a recorded episode.
+    pub pause_silence: u32,
     /// Problems that don't stop Kapto, such as a mesh that isn't there or
     /// a joint nothing drives.
     pub warnings: Vec<ApiError>,
@@ -44,6 +49,24 @@ pub struct RobotOverview {
     /// restarted.
     #[serde(default)]
     pub errors: Vec<ApiError>,
+}
+
+impl Default for RobotOverview {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            package: None,
+            files: RobotFiles::default(),
+            links: 0,
+            joints: Vec::new(),
+            streams: Vec::new(),
+            roles: Vec::new(),
+            layout: ViewLayout::default(),
+            pause_silence: kapto_config::SimulatedSettings::default().pause_silence,
+            warnings: Vec::new(),
+            errors: Vec::new(),
+        }
+    }
 }
 
 /// The files a robot was loaded from.

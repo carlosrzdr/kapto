@@ -30,6 +30,7 @@ const robot: RobotOverview = {
   ],
   roles: [{ role: "gripper.opening", field: "arm_joints.gripper" }],
   layout: { source: "made", columns: [{ width: 3, panels: [{ kind: "robot", height: 1, fields: [], missing: [] }] }] },
+  pause_silence: 10,
   warnings: [
     {
       code: "mapping.joint_unmapped",

@@ -178,9 +178,6 @@ export function axisSimulated(moment: SimulatedMoment | null, step: number): str
   return moment.segment === 0 ? seconds : `${seconds}\nafter reset ${moment.segment}`;
 }
 
-/** How many times its usual wait a clock holds still before it reads as paused, as `qa.toml`'s default. */
-export const PAUSE_SILENCE = 10;
-
 /** However fast the clock usually moves, it holds still this long before it reads as paused, in milliseconds. */
 const PAUSED_AFTER_MS = 250;
 
@@ -195,8 +192,9 @@ export interface SimulatedNow {
 
 /**
  * A simulation's clock as the live view follows it, from its newest values:
- * paused once it has held still, or fallen silent, for `PAUSE_SILENCE` times
- * its usual wait between moves, as the worker judges a recorded one.
+ * paused once it has held still, or fallen silent, for the package's
+ * `pause_silence` times its usual wait between moves, as the worker judges
+ * a recorded one.
  */
 export class LiveClock {
   private seconds: number | null = null;
@@ -219,15 +217,19 @@ export class LiveClock {
     this.movedMs = receiveMs;
   }
 
-  /** The simulation's time as of `receiveMs`, or `null` before its clock is read. */
-  now(receiveMs: number): SimulatedNow | null {
+  /**
+   * The simulation's time as of `receiveMs`, or `null` before its clock is
+   * read; paused once it has held still `pauseSilence` times its usual
+   * wait, as the robot's package says.
+   */
+  now(receiveMs: number, pauseSilence: number): SimulatedNow | null {
     if (this.seconds === null) {
       return null;
     }
     const sorted = [...this.waits].sort((a, b) => a - b);
     const usual = sorted[Math.floor(sorted.length / 2)];
     const held = receiveMs - this.movedMs;
-    const paused = usual !== undefined && held > Math.max(PAUSE_SILENCE * usual, PAUSED_AFTER_MS);
+    const paused = usual !== undefined && held > Math.max(pauseSilence * usual, PAUSED_AFTER_MS);
     return { seconds: this.seconds, paused };
   }
 }

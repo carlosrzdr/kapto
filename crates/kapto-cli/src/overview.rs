@@ -40,6 +40,13 @@ pub(crate) fn overview(
         streams: prepared.streams.iter().map(stream).collect(),
         roles: roles_of(&prepared.mapping),
         layout,
+        // A `qa.toml` that doesn't read is the lint's to report; the
+        // default meanwhile, as the worker can't judge either.
+        pause_silence: package
+            .and_then(|package| package.qa_settings().ok())
+            .unwrap_or_default()
+            .simulated
+            .pause_silence,
         warnings: prepared
             .warnings()
             .chain(&layout_problems)

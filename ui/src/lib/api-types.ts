@@ -975,6 +975,13 @@ export interface RobotOverview {
    */
   package?: string | null;
   /**
+   * How many times longer than its clock usually waits between moves a
+   * simulation's clock (the field given `time.simulated`) holds still
+   * before it reads as paused: the package's `simulated.pause_silence`,
+   * as the worker judges a recorded episode.
+   */
+  pause_silence: number;
+  /**
    * What each decoded value is for: every role the mapping gives a
    * field, written roles first, then each mapped joint's.
    */

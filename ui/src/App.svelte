@@ -829,6 +829,7 @@
           onleave={backToLive}
           layout={robot?.layout ?? null}
           roles={robot?.roles ?? []}
+          pauseSilence={robot?.pause_silence ?? null}
           health={streamTable}
           packageId={robot?.package ?? null}
           recordedOnly={(robot?.streams ?? []).filter((each) => !each.decoder).map((each) => each.name)}

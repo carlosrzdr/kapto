@@ -644,6 +644,24 @@ fn serve_given(
 }
 
 #[test]
+fn the_live_view_judges_a_simulations_pause_as_the_package_says() {
+    let folder = scratch("robot-pause-silence");
+    let packages = folder.join("packages");
+    let arm7 = arm7_package(&packages, "arm7");
+    let serve = serve_given(&folder, &packages, &[], &[]);
+    assert_eq!(robot_of(&serve)["pause_silence"], 10, "qa.toml's default");
+    drop(serve);
+    let qa = std::fs::read_to_string(arm7.join("qa.toml")).unwrap();
+    std::fs::write(
+        arm7.join("qa.toml"),
+        format!("{qa}\n[simulated]\npause_silence = 30\n"),
+    )
+    .unwrap();
+    let serve = serve_given(&folder.join("again"), &packages, &[], &[]);
+    assert_eq!(robot_of(&serve)["pause_silence"], 30);
+}
+
+#[test]
 fn the_package_kapto_robot_names_is_served_from_the_packages_folder() {
     let folder = scratch("robot-by-id");
     let packages = folder.join("packages");

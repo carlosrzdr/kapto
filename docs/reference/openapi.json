@@ -4498,6 +4498,7 @@
           "streams",
           "roles",
           "layout",
+          "pause_silence",
           "warnings"
         ],
         "properties": {
@@ -4538,6 +4539,12 @@
               "null"
             ],
             "description": "The ID of the robot package its files are, if they are one's: what\nits named layouts are saved for, and a browser remembers which one\nit shows for."
+          },
+          "pause_silence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many times longer than its clock usually waits between moves a\nsimulation's clock (the field given `time.simulated`) holds still\nbefore it reads as paused: the package's `simulated.pause_silence`,\nas the worker judges a recorded episode.",
+            "minimum": 0
           },
           "roles": {
             "type": "array",
