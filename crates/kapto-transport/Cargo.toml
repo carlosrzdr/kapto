@@ -42,5 +42,9 @@ proptest.workspace = true
 name = "receive"
 harness = false
 
+[[bench]]
+name = "deframe"
+harness = false
+
 [lints]
 workspace = true

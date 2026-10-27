@@ -210,16 +210,21 @@ impl TcpTransport {
 
     /// Reads what the connection has, waiting up to `wait`. Returns whether
     /// any bytes arrived.
+    ///
+    /// The connection doesn't block: it is read first, which is the one
+    /// system call needed when bytes are waiting, as they are at a robot's
+    /// rate, and only waited on if none are, then read again.
     fn read(&mut self, wait: Duration) -> Result<bool, KaptoError> {
         let Some(connection) = &mut self.connection else {
             return Ok(false);
         };
-        // A zero timeout would mean "wait forever"; the smallest the
-        // operating system supports is the closest to "don't wait".
-        let timeout = wait.max(Duration::from_micros(1));
-        let read = connection
-            .set_read_timeout(Some(timeout))
-            .and_then(|()| connection.read(self.deframer.space()));
+        let mut read = connection.read(self.deframer.space());
+        if matches!(&read, Err(error) if error.kind() == io::ErrorKind::WouldBlock)
+            && !wait.is_zero()
+            && readable(connection, wait)
+        {
+            read = connection.read(self.deframer.space());
+        }
         match read {
             Ok(0) => {
                 self.disconnected();
@@ -272,6 +277,13 @@ impl TcpTransport {
         // Without keepalive a robot that vanished is noticed later, but
         // everything else works, so a failure here isn't one to stop for.
         let _ = SockRef::from(&connection).set_tcp_keepalive(&keepalive);
+        // Read without blocking, waiting in `read` only when nothing is
+        // there. A connection that can't be made so is dropped and made
+        // again, as one lost is.
+        if connection.set_nonblocking(true).is_err() {
+            self.disconnected();
+            return;
+        }
         self.connection = Some(connection);
         self.deframer.reset();
         self.delivered = false;
@@ -318,12 +330,8 @@ impl TcpTransport {
             return Ok(None);
         };
         match listener.accept() {
-            Ok((connection, _)) => {
-                connection
-                    .set_nonblocking(false)
-                    .map_err(|error| self.accept_error(error))?;
-                Ok(Some(connection))
-            }
+            // Made non-blocking when it is taken as the connection.
+            Ok((connection, _)) => Ok(Some(connection)),
             Err(error)
                 if matches!(
                     error.kind(),
@@ -390,6 +398,19 @@ impl Transport for TcpTransport {
     fn stats(&self) -> &Arc<TransportStats> {
         &self.stats
     }
+}
+
+/// Whether `connection` has bytes to read, or an error or its end to
+/// report, within `wait`. Interrupted, it has none yet.
+fn readable(connection: &TcpStream, wait: Duration) -> bool {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
+    let timeout = Timespec {
+        tv_sec: wait.as_secs().try_into().unwrap_or(i64::MAX),
+        tv_nsec: wait.subsec_nanos().into(),
+    };
+    let mut fds = [PollFd::new(connection, PollFlags::IN)];
+    poll(&mut fds, Some(&timeout)).is_ok_and(|ready| ready > 0)
 }
 
 fn listen(address: SocketAddr) -> Result<TcpListener, KaptoError> {

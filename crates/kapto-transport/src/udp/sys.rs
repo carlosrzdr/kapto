@@ -211,6 +211,8 @@ pub(super) fn receive(
     slot_len: usize,
     out: &mut [Datagram; CHUNK],
 ) -> io::Result<(usize, Option<u32>)> {
+    use std::mem::MaybeUninit;
+
     #[allow(clippy::cast_possible_truncation, reason = "the size is 128 bytes")]
     const ADDRESS_LEN: libc::socklen_t = size_of::<libc::sockaddr_storage>() as libc::socklen_t;
 
@@ -218,32 +220,39 @@ pub(super) fn receive(
     if count == 0 {
         return Ok((0, None));
     }
-    let mut controls = [Control([0; CONTROL_LEN]); CHUNK];
-    // SAFETY: these are C structs of integers and pointers, for which all
-    // zero bytes is a valid value.
-    let (mut addresses, mut iovecs, mut headers) = unsafe {
-        std::mem::zeroed::<(
-            [libc::sockaddr_storage; CHUNK],
-            [libc::iovec; CHUNK],
-            [libc::mmsghdr; CHUNK],
-        )>()
-    };
-    for (iovec, slot) in iovecs.iter_mut().zip(slots.chunks_exact_mut(slot_len)) {
-        iovec.iov_base = slot.as_mut_ptr().cast();
-        iovec.iov_len = slot_len;
-    }
-    for (((header, iovec), address), control) in headers
+    // Only the `count` entries the call is given are set up: at a light
+    // load a wake brings one datagram or two, and setting up all of them,
+    // some 15 KB, would cost more than reading those.
+    let mut controls = [const { MaybeUninit::<Control>::uninit() }; CHUNK];
+    let mut addresses = [const { MaybeUninit::<libc::sockaddr_storage>::uninit() }; CHUNK];
+    let mut iovecs = [const { MaybeUninit::<libc::iovec>::uninit() }; CHUNK];
+    let mut headers = [const { MaybeUninit::<libc::mmsghdr>::uninit() }; CHUNK];
+    let entries = headers
         .iter_mut()
         .zip(&mut iovecs)
         .zip(&mut addresses)
         .zip(&mut controls)
-    {
-        header.msg_hdr.msg_name = std::ptr::from_mut(address).cast();
-        header.msg_hdr.msg_namelen = ADDRESS_LEN;
-        header.msg_hdr.msg_iov = iovec;
-        header.msg_hdr.msg_iovlen = 1;
-        header.msg_hdr.msg_control = control.0.as_mut_ptr().cast();
-        header.msg_hdr.msg_controllen = CONTROL_LEN as _;
+        .zip(slots.chunks_exact_mut(slot_len))
+        .take(count);
+    for ((((header, iovec), address), control), slot) in entries {
+        let control = control.write(Control([0; CONTROL_LEN]));
+        // SAFETY: a C struct of integers, for which all zero bytes is a
+        // valid value.
+        let address = address.write(unsafe { std::mem::zeroed() });
+        let iovec = iovec.write(libc::iovec {
+            iov_base: slot.as_mut_ptr().cast(),
+            iov_len: slot_len,
+        });
+        // SAFETY: as for the address: integers and pointers, all zero a
+        // valid value, the ones that matter set below.
+        let mut filled: libc::mmsghdr = unsafe { std::mem::zeroed() };
+        filled.msg_hdr.msg_name = std::ptr::from_mut(address).cast();
+        filled.msg_hdr.msg_namelen = ADDRESS_LEN;
+        filled.msg_hdr.msg_iov = iovec;
+        filled.msg_hdr.msg_iovlen = 1;
+        filled.msg_hdr.msg_control = control.0.as_mut_ptr().cast();
+        filled.msg_hdr.msg_controllen = CONTROL_LEN as _;
+        header.write(filled);
     }
     let vlen = libc::c_uint::try_from(count).unwrap_or(0);
     // SAFETY: the first `count` headers each point to one address buffer of
@@ -254,7 +263,7 @@ pub(super) fn receive(
     let received = unsafe {
         libc::recvmmsg(
             socket.as_raw_fd(),
-            headers.as_mut_ptr(),
+            headers.as_mut_ptr().cast::<libc::mmsghdr>(),
             vlen,
             libc::MSG_DONTWAIT,
             std::ptr::null_mut(),
@@ -263,17 +272,27 @@ pub(super) fn receive(
     let Ok(received) = usize::try_from(received) else {
         return interrupted_is_nothing(io::Error::last_os_error()).map(|none| (none, None));
     };
-    for ((datagram, header), address) in out.iter_mut().zip(&headers).zip(&addresses).take(received)
-    {
+    let received = received.min(count);
+    // SAFETY: the first `count` headers and addresses were written above,
+    // and recvmmsg fills in at most as many as it was given.
+    let (headers, addresses) = unsafe {
+        (
+            std::slice::from_raw_parts(headers.as_ptr().cast::<libc::mmsghdr>(), received),
+            std::slice::from_raw_parts(
+                addresses.as_ptr().cast::<libc::sockaddr_storage>(),
+                received,
+            ),
+        )
+    };
+    for ((datagram, header), address) in out.iter_mut().zip(headers).zip(addresses) {
         *datagram = Datagram {
             len: header.msg_len as usize,
             truncated: header.msg_hdr.msg_flags & libc::MSG_TRUNC != 0,
             source: source_ip(address),
         };
     }
-    let dropped = received
-        .checked_sub(1)
-        .and_then(|last| headers.get(last))
+    let dropped = headers
+        .last()
         .and_then(|last| dropped_so_far(&last.msg_hdr));
     Ok((received, dropped))
 }

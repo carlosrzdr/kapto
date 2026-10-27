@@ -83,8 +83,10 @@ impl Framing {
         }
     }
 
-    /// The next frame at the start of `bytes`, if it is complete.
-    fn next(&self, bytes: &[u8], max_frame: usize) -> Next {
+    /// The next frame at the start of `bytes`, if it is complete. A
+    /// delimiter isn't looked for before `searched`: the bytes before it
+    /// were searched already, as [`Deframer`] keeps them.
+    fn next(&self, bytes: &[u8], max_frame: usize, searched: usize) -> Next {
         match self {
             Self::LengthPrefix {
                 header_bytes,
@@ -117,20 +119,24 @@ impl Framing {
                     consumed: total,
                 }
             }
-            Self::Delimiter(delimiter) => match find(bytes, delimiter) {
-                Some(end) if end > max_frame => Next::TooLong {
-                    skip: (end + delimiter.len()) as u64,
-                },
-                Some(end) => Next::Frame {
-                    frame: 0..end,
-                    consumed: end + delimiter.len(),
-                },
-                // No delimiter in more bytes than a frame may have: the
-                // frame is too long, and everything up to its delimiter,
-                // whenever that arrives, is dropped.
-                None if bytes.len() > max_frame + delimiter.len() => Next::TooLongUntilDelimiter,
-                None => Next::NeedMore,
-            },
+            Self::Delimiter(delimiter) => {
+                match find(&bytes[searched.min(bytes.len())..], delimiter).map(|at| at + searched) {
+                    Some(end) if end > max_frame => Next::TooLong {
+                        skip: (end + delimiter.len()) as u64,
+                    },
+                    Some(end) => Next::Frame {
+                        frame: 0..end,
+                        consumed: end + delimiter.len(),
+                    },
+                    // No delimiter in more bytes than a frame may have: the
+                    // frame is too long, and everything up to its delimiter,
+                    // whenever that arrives, is dropped.
+                    None if bytes.len() > max_frame + delimiter.len() => {
+                        Next::TooLongUntilDelimiter
+                    }
+                    None => Next::NeedMore,
+                }
+            }
             Self::Fixed(size) if *size > max_frame => Next::TooLong { skip: *size as u64 },
             Self::Fixed(size) if bytes.len() >= *size => Next::Frame {
                 frame: 0..*size,
@@ -152,11 +158,21 @@ fn field_value(field: &[u8], order: LengthOrder) -> u64 {
     value
 }
 
-/// Where `needle` first occurs in `haystack`.
+/// Where `needle`, which isn't empty, first occurs in `haystack`: each
+/// place its first byte is, found by a plain scan the compiler vectorises,
+/// compared whole.
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+    let (&first, rest) = needle.split_first()?;
+    let mut from = 0;
+    while let Some(at) = haystack.get(from..)?.iter().position(|&byte| byte == first) {
+        let at = from + at;
+        match haystack.get(at + 1..at + needle.len()) {
+            Some(after) if after == rest => return Some(at),
+            Some(_) => from = at + 1,
+            None => return None,
+        }
+    }
+    None
 }
 
 /// What the bytes at the front hold.
@@ -193,6 +209,11 @@ pub struct Deframer {
     skipping: u64,
     /// An over-long delimited frame is being dropped up to its delimiter.
     discarding: bool,
+    /// Bytes after `start` already searched for a delimiter and found
+    /// without one, but for the last few, which could begin one: the search
+    /// carries on from there, so a frame arriving in many reads is searched
+    /// once, not again from its start after each.
+    searched: usize,
     too_long: u64,
 }
 
@@ -210,6 +231,7 @@ impl Deframer {
             end: 0,
             skipping: 0,
             discarding: false,
+            searched: 0,
             too_long: 0,
         }
     }
@@ -262,10 +284,12 @@ impl Deframer {
             if self.discarding && !self.discard_to_delimiter() {
                 return None;
             }
-            match self
-                .framing
-                .next(&self.buffer[self.start..self.end], self.max_frame)
-            {
+            let unframed = &self.buffer[self.start..self.end];
+            let next = self.framing.next(unframed, self.max_frame, self.searched);
+            // Whatever comes out, the next search starts at the next frame,
+            // unless this one needs more bytes.
+            self.searched = 0;
+            match next {
                 Next::Frame { frame, consumed } => {
                     let range = self.start + frame.start..self.start + frame.end;
                     self.start += consumed;
@@ -279,7 +303,12 @@ impl Deframer {
                     self.too_long += 1;
                     self.discarding = true;
                 }
-                Next::NeedMore => return None,
+                Next::NeedMore => {
+                    if let Framing::Delimiter(delimiter) = &self.framing {
+                        self.searched = unframed.len().saturating_sub(delimiter.len() - 1);
+                    }
+                    return None;
+                }
             }
         }
     }
@@ -321,6 +350,7 @@ impl Deframer {
         self.end = 0;
         self.skipping = 0;
         self.discarding = false;
+        self.searched = 0;
     }
 }
 
@@ -591,6 +621,27 @@ mod tests {
             let mut deframer = Deframer::new(framing, MAX_FRAME, 16);
             prop_assert_eq!(frames(&mut deframer, &stream, &chunks), kept);
             prop_assert_eq!(deframer.too_long(), long.len() as u64);
+        }
+
+        #[test]
+        fn a_delimiter_is_found_however_its_near_misses_and_reads_fall(
+            delimiter in prop_oneof![Just(b"<|>".to_vec()), Just(b"<<>".to_vec()), Just(b"\r\n".to_vec())],
+            stream in prop::collection::vec(prop::sample::select(b"<|>\r\nx".to_vec()), 0..300),
+            chunks in prop::collection::vec(1_usize..64, 1..10),
+        ) {
+            // Every piece before a delimiter, found left to right, as a
+            // reference independent of where the reads end.
+            let mut expected = Vec::new();
+            let mut rest = stream.as_slice();
+            while let Some(at) = rest
+                .windows(delimiter.len())
+                .position(|window| window == delimiter.as_slice())
+            {
+                expected.push(rest[..at].to_vec());
+                rest = &rest[at + delimiter.len()..];
+            }
+            let mut deframer = Deframer::new(Framing::Delimiter(delimiter), 512, 16);
+            prop_assert_eq!(frames(&mut deframer, &stream, &chunks), expected);
         }
 
         #[test]
