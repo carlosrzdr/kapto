@@ -45,14 +45,12 @@ const POLL: Duration = Duration::from_millis(100);
 const LONGEST_EXPECTED: Duration = Duration::from_secs(1);
 
 /// What the bridge has done with cameras' frames, readable from any
-/// thread.
-#[derive(Debug, Default)]
+/// thread: each camera's, counted for the pages, together, and the
+/// connections that sent something else.
+#[derive(Debug)]
 pub struct CameraStats {
-    frames: AtomicU64,
-    shown: AtomicU64,
-    unshown: AtomicU64,
+    counted: Photographer,
     unreadable: AtomicU64,
-    not_encoded: AtomicU64,
 }
 
 /// A snapshot of [`CameraStats`].
@@ -77,13 +75,13 @@ impl CameraStats {
     /// The counts so far.
     #[must_use]
     pub fn totals(&self) -> CameraTotals {
-        let read = |counter: &AtomicU64| counter.load(Ordering::Relaxed);
+        let counts = self.counted.counts_together();
         CameraTotals {
-            frames: read(&self.frames),
-            shown: read(&self.shown),
-            unshown: read(&self.unshown),
-            unreadable: read(&self.unreadable),
-            not_encoded: read(&self.not_encoded),
+            frames: counts.read,
+            shown: counts.shown,
+            unshown: counts.unshown,
+            unreadable: self.unreadable.load(Ordering::Relaxed),
+            not_encoded: counts.not_encoded,
         }
     }
 }
@@ -107,7 +105,10 @@ pub fn listen(
     prepare_socket_path(path, "viewer.frame_socket")?;
     let listener = UnixListener::bind(path)?;
     listener.set_nonblocking(true)?;
-    let stats = Arc::new(CameraStats::default());
+    let stats = Arc::new(CameraStats {
+        counted: photographer.clone(),
+        unreadable: AtomicU64::new(0),
+    });
     let mut reader = Reader {
         cameras,
         last_frame: BTreeMap::new(),
@@ -199,7 +200,6 @@ impl Reader {
             buffer.resize(frame.len, 0);
             let read = self.fill(&mut connection, &mut buffer);
             if read {
-                self.stats.frames.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(frame.stream, Counted::Read);
                 let clock = self.clock.sample();
                 self.hand(frame.stream, kind, (frame.recv_time, clock), &buffer);
@@ -261,7 +261,6 @@ impl Reader {
         }
         let Some(width) = look_back else {
             if !page {
-                self.stats.not_encoded.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(stream, Counted::NotEncoded);
             }
             return;
@@ -276,7 +275,6 @@ impl Reader {
             Ok(Some(small)) => self.photographer.keep(stream, received, &small),
             Err(why) if !page => {
                 self.photographer.unshown(stream, Some(&why.to_string()));
-                self.stats.unshown.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(stream, Counted::Unshown);
             }
             // Told already, as a page wanted it.
@@ -338,12 +336,10 @@ impl Reader {
                     self.photographer.remember(stream, received, picture.bytes);
                 }
                 self.photographer.unshown(stream, None);
-                self.stats.shown.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(stream, Counted::Shown);
             }
             Err(why) => {
                 self.photographer.unshown(stream, Some(&why.to_string()));
-                self.stats.unshown.fetch_add(1, Ordering::Relaxed);
                 self.photographer.count(stream, Counted::Unshown);
             }
         }

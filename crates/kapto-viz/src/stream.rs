@@ -282,6 +282,21 @@ struct Shared {
     camera_history: Arc<Mutex<CameraHistory>>,
 }
 
+impl Shared {
+    /// Tells every page with room for it `text`, counting each that had
+    /// none, and forgets those gone. Never waits on a page.
+    fn tell_pages(&self, text: &str) {
+        lock(&self.pages).retain(|page| match page.marks.try_send(text.to_owned()) {
+            Ok(()) => true,
+            Err(TrySendError::Full(_)) => {
+                self.marks_dropped.fetch_add(1, Ordering::Relaxed);
+                true
+            }
+            Err(TrySendError::Disconnected(_)) => false,
+        });
+    }
+}
+
 /// What a page connecting is told of the cameras straight away.
 #[derive(Debug, Default)]
 struct Cameras {
@@ -447,14 +462,7 @@ impl Marker {
         let text = message(std::slice::from_ref(&mark));
         let mut marks = lock(&self.shared.marks);
         marks.push(mark);
-        lock(&self.shared.pages).retain(|page| match page.marks.try_send(text.clone()) {
-            Ok(()) => true,
-            Err(TrySendError::Full(_)) => {
-                self.shared.marks_dropped.fetch_add(1, Ordering::Relaxed);
-                true
-            }
-            Err(TrySendError::Disconnected(_)) => false,
-        });
+        self.shared.tell_pages(&text);
     }
 }
 
@@ -514,6 +522,19 @@ impl Photographer {
             Counted::Unshown => &mut counts.unshown,
         };
         *counter += 1;
+    }
+
+    /// Every camera's counts added together.
+    #[must_use]
+    pub fn counts_together(&self) -> CameraCounts {
+        lock(&self.shared.camera_counts)
+            .values()
+            .fold(CameraCounts::default(), |sum, counts| CameraCounts {
+                read: sum.read + counts.read,
+                shown: sum.shown + counts.shown,
+                not_encoded: sum.not_encoded + counts.not_encoded,
+                unshown: sum.unshown + counts.unshown,
+            })
     }
 
     /// Whether a page's share of camera `stream` takes a picture within
@@ -617,14 +638,7 @@ impl Photographer {
             None => cameras.unshown.remove(&stream),
         };
         let text = unshown_message(stream, why);
-        lock(&self.shared.pages).retain(|page| match page.marks.try_send(text.clone()) {
-            Ok(()) => true,
-            Err(TrySendError::Full(_)) => {
-                self.shared.marks_dropped.fetch_add(1, Ordering::Relaxed);
-                true
-            }
-            Err(TrySendError::Disconnected(_)) => false,
-        });
+        self.shared.tell_pages(&text);
     }
 }
 
