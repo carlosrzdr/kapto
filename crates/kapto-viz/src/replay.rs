@@ -23,7 +23,7 @@ use kapto_config::{
 };
 use kapto_core::{ClockSample, ErrorCode, KaptoError, RecvTime};
 use kapto_decode::{Decoder, Value};
-use kapto_robot::{Declared, JointMap, Kinematics, Package, RobotModel, discover, load_urdf};
+use kapto_robot::{Declared, JointMap, Kinematics, Package, RobotModel, list_packages, load_urdf};
 use kapto_store::records::{CAPTURE_RECORD, EPISODE_RECORD};
 
 use crate::live::LiveRobot;
@@ -549,11 +549,21 @@ fn local_package(
 ) -> Option<PathBuf> {
     let record = start.records.get(EPISODE_RECORD)?;
     let hash = record.get("package.hash")?;
-    let (found, _) = discover(packages);
-    found
+    same_id(packages, &manifest.id)
         .into_iter()
-        .find(|package| package.manifest.id == manifest.id && &package.hash == hash)
+        .find(|package| &package.hash == hash)
         .map(|package| package.urdf())
+}
+
+/// The local packages with the ID `id`, loaded; the others are only
+/// listed, not read, since loading one hashes every file of it.
+fn same_id(packages: &Path, id: &str) -> Vec<Package> {
+    let (listed, _) = list_packages(packages);
+    listed
+        .iter()
+        .filter(|package| package.manifest.id == id)
+        .filter_map(|package| package.load().ok())
+        .collect()
 }
 
 /// The files the recording carries, written out to a temporary folder so
@@ -604,11 +614,7 @@ impl Unpacked {
         let Some(capture) = start.records.get(CAPTURE_RECORD) else {
             return;
         };
-        let (found, _) = discover(packages);
-        let same: Vec<&Package> = found
-            .iter()
-            .filter(|package| package.manifest.id == manifest.id)
-            .collect();
+        let same = same_id(packages, &manifest.id);
         for (key, sha256) in capture {
             let Some(path) = key.strip_prefix("left_out.") else {
                 continue;

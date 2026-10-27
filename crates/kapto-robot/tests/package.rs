@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use kapto_core::ErrorCode;
-use kapto_robot::{discover, is_mesh_or_texture, load_package};
+use kapto_robot::{discover, is_mesh_or_texture, list_packages, load_package};
 
 /// A folder for one test, removed when dropped.
 struct Scratch(PathBuf);
@@ -227,6 +227,49 @@ fn packages_are_found_in_their_folder_and_each_problem_reported() {
     assert!(errors[0].message().contains("`bot` is the ID of"));
 
     let (none, problems) = discover(&scratch.0.join("absent"));
+    assert!(none.is_empty() && problems.is_empty());
+}
+
+#[test]
+fn packages_are_listed_by_their_package_toml_alone_and_one_wanted_loaded_after() {
+    let scratch = Scratch::new("list");
+    write(&scratch.0.join("b_bot"), &package_files());
+    // Same ID as b_bot, found after it.
+    write(&scratch.0.join("c_copy"), &package_files());
+    write(&scratch.0.join("d_broken"), &[("package.toml", "id = 3\n")]);
+    // Its robot description is gone: listed all the same, as its files
+    // aren't read until it is loaded.
+    write(&scratch.0.join("a_arm"), &package_files());
+    std::fs::write(
+        scratch.0.join("a_arm/package.toml"),
+        "id = \"arm\"\nversion = \"2\"\nurdf = \"urdf/gone.urdf\"\n",
+    )
+    .unwrap();
+
+    let (listed, errors) = list_packages(&scratch.0);
+    let ids: Vec<&str> = listed
+        .iter()
+        .map(|package| package.manifest.id.as_str())
+        .collect();
+    assert_eq!(ids, ["arm", "bot"]);
+    let codes: Vec<ErrorCode> = errors.iter().map(kapto_core::KaptoError::code).collect();
+    assert_eq!(
+        codes,
+        [
+            ErrorCode::PackageDuplicateId,
+            ErrorCode::ConfigInvalidValue,
+            ErrorCode::ConfigInvalidValue,
+            ErrorCode::ConfigInvalidValue,
+        ]
+    );
+    let problems = listed[0].load().unwrap_err();
+    assert_eq!(problems[0].code(), ErrorCode::PackageMissingFile);
+    assert_eq!(
+        listed[1].load().unwrap(),
+        load_package(&scratch.0.join("b_bot")).unwrap()
+    );
+
+    let (none, problems) = list_packages(&scratch.0.join("absent"));
     assert!(none.is_empty() && problems.is_empty());
 }
 

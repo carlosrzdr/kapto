@@ -178,16 +178,7 @@ impl Package {
 /// names that isn't there, `package.unsafe_path` for symbolic links and
 /// names that aren't UTF-8, and `package.unreadable` if a file can't be read.
 pub fn load_package(folder: &Path) -> Result<Package, Vec<KaptoError>> {
-    let manifest_path = folder.join(PACKAGE_FILE);
-    let file = read_config_file(&manifest_path, false)
-        .map_err(|error| vec![error])?
-        .ok_or_else(|| {
-            vec![
-                KaptoError::new(ErrorCode::PackageNotFound)
-                    .detail(format!("{} has no {PACKAGE_FILE}", folder.display())),
-            ]
-        })?;
-    let manifest = parse_package_manifest(&file)?;
+    let manifest = read_manifest(folder)?;
     let mut errors = Vec::new();
     for (key, path) in [
         ("urdf", &manifest.urdf),
@@ -230,8 +221,80 @@ pub fn load_package(folder: &Path) -> Result<Package, Vec<KaptoError>> {
 /// second list has each package's problems, and `package.duplicate_id` for
 /// packages after the first with the same ID, which are left out.
 pub fn discover(packages: &Path) -> (Vec<Package>, Vec<KaptoError>) {
+    let mut found: Vec<Package> = Vec::new();
+    let mut errors = Vec::new();
+    for folder in package_folders(packages) {
+        match load_package(&folder) {
+            Ok(package) => {
+                match found
+                    .iter()
+                    .find(|other| other.manifest.id == package.manifest.id)
+                {
+                    Some(first) => errors.push(duplicate(
+                        &package.manifest.id,
+                        &first.folder,
+                        &package.folder,
+                    )),
+                    None => found.push(package),
+                }
+            }
+            Err(problems) => errors.extend(problems),
+        }
+    }
+    (found, errors)
+}
+
+/// A package in a packages folder as its `package.toml` says, its files
+/// neither checked nor hashed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Listed {
+    /// The folder that holds it.
+    pub folder: PathBuf,
+    /// What its `package.toml` says.
+    pub manifest: PackageManifest,
+}
+
+impl Listed {
+    /// Loads it, as [`load_package`] does: its files checked and hashed.
+    ///
+    /// # Errors
+    ///
+    /// As [`load_package`].
+    pub fn load(&self) -> Result<Package, Vec<KaptoError>> {
+        load_package(&self.folder)
+    }
+}
+
+/// The packages in `packages` by their `package.toml` alone, as
+/// [`discover`] finds them, without reading their other files: for finding
+/// a package by its ID, then loading only that one.
+///
+/// # Errors
+///
+/// None as a whole, as [`discover`]. The second list has each
+/// `package.toml`'s problems, and `package.duplicate_id` for packages after
+/// the first with the same ID, which are left out. A package whose other
+/// files are missing or unreadable is listed: loading it says so.
+pub fn list_packages(packages: &Path) -> (Vec<Listed>, Vec<KaptoError>) {
+    let mut found: Vec<Listed> = Vec::new();
+    let mut errors = Vec::new();
+    for folder in package_folders(packages) {
+        match read_manifest(&folder) {
+            Ok(manifest) => match found.iter().find(|other| other.manifest.id == manifest.id) {
+                Some(first) => errors.push(duplicate(&manifest.id, &first.folder, &folder)),
+                None => found.push(Listed { folder, manifest }),
+            },
+            Err(problems) => errors.extend(problems),
+        }
+    }
+    (found, errors)
+}
+
+/// Each folder in `packages` with a `package.toml`, in order; none if
+/// `packages` can't be read.
+fn package_folders(packages: &Path) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(packages) else {
-        return (Vec::new(), Vec::new());
+        return Vec::new();
     };
     let mut folders: Vec<PathBuf> = entries
         .filter_map(Result::ok)
@@ -239,33 +302,32 @@ pub fn discover(packages: &Path) -> (Vec<Package>, Vec<KaptoError>) {
         .filter(|path| path.join(PACKAGE_FILE).is_file())
         .collect();
     folders.sort();
-    let mut found: Vec<Package> = Vec::new();
-    let mut errors = Vec::new();
-    for folder in folders {
-        match load_package(&folder) {
-            Ok(package) => {
-                if let Some(first) = found
-                    .iter()
-                    .find(|other| other.manifest.id == package.manifest.id)
-                {
-                    errors.push(
-                        KaptoError::new(ErrorCode::PackageDuplicateId)
-                            .detail(format!(
-                                "`{}` is the ID of {} and {}",
-                                package.manifest.id,
-                                first.folder.display(),
-                                package.folder.display()
-                            ))
-                            .context("left out", package.folder.display().to_string()),
-                    );
-                } else {
-                    found.push(package);
-                }
-            }
-            Err(problems) => errors.extend(problems),
-        }
-    }
-    (found, errors)
+    folders
+}
+
+/// What the `package.toml` in `folder` says.
+fn read_manifest(folder: &Path) -> Result<PackageManifest, Vec<KaptoError>> {
+    let file = read_config_file(&folder.join(PACKAGE_FILE), false)
+        .map_err(|error| vec![error])?
+        .ok_or_else(|| {
+            vec![
+                KaptoError::new(ErrorCode::PackageNotFound)
+                    .detail(format!("{} has no {PACKAGE_FILE}", folder.display())),
+            ]
+        })?;
+    parse_package_manifest(&file)
+}
+
+/// `package.duplicate_id` for the package in `again`, whose ID `id` the
+/// one in `first` has.
+fn duplicate(id: &str, first: &Path, again: &Path) -> KaptoError {
+    KaptoError::new(ErrorCode::PackageDuplicateId)
+        .detail(format!(
+            "`{id}` is the ID of {} and {}",
+            first.display(),
+            again.display()
+        ))
+        .context("left out", again.display().to_string())
 }
 
 /// The content hash of `files`, which must be in byte order of their paths.

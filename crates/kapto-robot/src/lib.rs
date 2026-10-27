@@ -29,7 +29,8 @@ pub use model::{
     Geometry, Joint, JointKind, Limits, Link, Material, Mimic, Pose, Resource, RobotModel, Shape,
 };
 pub use package::{
-    MESH_EXTENSIONS, Package, PackageFile, content_hash, discover, is_mesh_or_texture, load_package,
+    Listed, MESH_EXTENSIONS, Package, PackageFile, content_hash, discover, is_mesh_or_texture,
+    list_packages, load_package,
 };
 pub use reach::{Bounds, Reach, reach};
 pub use transform::Transform;

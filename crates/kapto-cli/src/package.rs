@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use clap::{Subcommand, ValueEnum};
 use kapto_core::{ErrorCode, KaptoError, say};
 use kapto_robot::{
-    Package, discover, import_package, lint, load_package, load_urdf, package_id,
+    Package, discover, import_package, lint, list_packages, load_package, load_urdf, package_id,
     receive_joint_states, source_hash,
 };
 
@@ -249,7 +249,9 @@ pub(crate) fn find_in(packages: &Path, wanted: &str) -> Result<PathBuf, Vec<Kapt
     if folder.is_dir() {
         return Ok(folder.to_path_buf());
     }
-    let (found, _) = discover(packages);
+    // Found by its ID alone: the one wanted is loaded after, which says
+    // what is wrong with it, and the others are never read.
+    let (found, _) = list_packages(packages);
     let package = found
         .into_iter()
         .find(|package| package.manifest.id == wanted)
@@ -446,4 +448,27 @@ fn describe(package: &Package) -> String {
         let _ = writeln!(text, "  {}  {:>9}  {}", file.sha256, file.bytes, file.path);
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_package_wanted_by_id_is_found_though_broken_so_loading_it_says_what_is_wrong() {
+        let packages = kapto_testkit::scratch("find-by-id");
+        let broken = packages.join("arm");
+        std::fs::create_dir_all(&broken).unwrap();
+        std::fs::write(
+            broken.join("package.toml"),
+            "id = \"arm\"\nversion = \"1\"\nurdf = \"gone.urdf\"\n",
+        )
+        .unwrap();
+
+        assert_eq!(find_in(&packages, "arm").unwrap(), broken);
+        let problems = load_package(&broken).unwrap_err();
+        assert_eq!(problems[0].code(), ErrorCode::PackageMissingFile);
+        let unknown = find_in(&packages, "other").unwrap_err();
+        assert_eq!(unknown[0].code(), ErrorCode::PackageNotFound);
+    }
 }
