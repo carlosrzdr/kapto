@@ -9,7 +9,9 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::Path;
 
-use kapto_capture::reader::{RecordedChannel, is_kapto_channel, read_channels};
+use kapto_capture::reader::{
+    RecordedChannel, RecordingStart, is_kapto_channel, read_channels, read_start,
+};
 use kapto_config::{FieldReference, MAX_MESSAGE_BYTES, parse_mapping};
 use kapto_core::{KaptoError, Role};
 use kapto_decode::{Decoder, DecoderDeclaration, Value};
@@ -96,7 +98,8 @@ pub fn read_roles(
     recording: &Path,
     between: &mut dyn FnMut() -> Result<(), KaptoError>,
 ) -> Result<BTreeMap<Role, RoleColumn>, KaptoError> {
-    read_recorded(recording, (CameraReader::default(), None), between)
+    let start = read_start(recording)?;
+    read_recorded(recording, &start, (CameraReader::default(), None), between)
         .map(|recorded| recorded.roles)
 }
 
@@ -113,20 +116,36 @@ pub fn read_episode(
     span: (i64, i64),
     between: &mut dyn FnMut() -> Result<(), KaptoError>,
 ) -> Result<Recorded, KaptoError> {
-    let declared = declared_streams(recording)?;
+    read_episode_from(recording, &read_start(recording)?, span, between)
+}
+
+/// As [`read_episode`], with what the recording's start holds already
+/// read: a job that also reads its settings from there reads it once.
+///
+/// # Errors
+///
+/// As [`read_roles`].
+pub fn read_episode_from(
+    recording: &Path,
+    start: &RecordingStart,
+    span: (i64, i64),
+    between: &mut dyn FnMut() -> Result<(), KaptoError>,
+) -> Result<Recorded, KaptoError> {
+    let declared = declared_streams(start, recording);
     let readers = (
         CameraReader::of(&declared),
         Some(TimingReader::new(span, &declared)),
     );
-    read_recorded(recording, readers, between)
+    read_recorded(recording, start, readers, between)
 }
 
 fn read_recorded(
     recording: &Path,
+    start: &RecordingStart,
     (mut cameras, mut timing): (CameraReader, Option<TimingReader>),
     between: &mut dyn FnMut() -> Result<(), KaptoError>,
 ) -> Result<Recorded, KaptoError> {
-    let wanted = carried(recording, MAPPING_FILE, parse_mapping)?
+    let wanted = carried(start, recording, MAPPING_FILE, parse_mapping)?
         .map(|mapping| mapping.all_roles())
         .unwrap_or_default();
     if wanted.is_empty() && cameras.is_empty() && timing.is_none() {
@@ -157,9 +176,14 @@ fn read_recorded(
         if let Some(timing) = &mut timing {
             timing.take(&channel.topic, message.log_time);
         }
-        let stream = streams
-            .entry(channel.topic.clone())
-            .or_insert_with(|| stream_roles(channel, &wanted));
+        // Looked up before it is added, so a stream's name, like a role's
+        // below, is copied once, not for every message.
+        if !streams.contains_key(&channel.topic) {
+            streams.insert(channel.topic.clone(), stream_roles(channel, &wanted));
+        }
+        let Some(stream) = streams.get_mut(&channel.topic) else {
+            return ControlFlow::Continue(());
+        };
         let Some(stream) = stream else {
             return ControlFlow::Continue(());
         };
@@ -178,7 +202,12 @@ fn read_recorded(
             if values.contains(&Value::Missing) {
                 continue;
             }
-            let column = columns.entry(slot.role.clone()).or_default();
+            if !columns.contains_key(&slot.role) {
+                columns.insert(slot.role.clone(), RoleColumn::default());
+            }
+            let Some(column) = columns.get_mut(&slot.role) else {
+                continue;
+            };
             column.width = slot.width;
             column.times_utc_ns.push(time);
             column

@@ -30,14 +30,14 @@ use std::time::{Duration, Instant, SystemTime};
 
 use kapto_capture::control::{ControlClient, Request, Response};
 use kapto_capture::disk::free_bytes;
-use kapto_capture::reader::read_events;
+use kapto_capture::reader::{read_events, read_start};
 use kapto_config::{DeploymentConfig, QA_FILE, StatisticsSelection, UploadDestination, parse_qa};
 use kapto_core::{ErrorCode, KaptoError, say};
 use kapto_qa::anomalies::{self, AnomalyDetector, Session, run_detectors};
 use kapto_qa::autoencoder::AutoencoderAnomalies;
 use kapto_qa::carried::carried;
 use kapto_qa::episode_statistics::Statistics;
-use kapto_qa::roles::read_episode;
+use kapto_qa::roles::read_episode_from;
 use kapto_qa::simulated::{self, how_it_ran};
 use kapto_qa::{
     Check, CheckKind, EpisodeView, Finding, QaResult, QaRun, checks, episode_statistics, run_checks,
@@ -172,10 +172,12 @@ impl Job for Quality {
         // Every check's defaults for a recording without `qa.toml`, as one
         // made without a package; results made with them have no
         // `qa_params_version`.
-        let settings = carried(&recording, QA_FILE, parse_qa)?.unwrap_or_default();
+        // Its start, with every file it carries, is read once for both.
+        let start = read_start(&recording)?;
+        let settings = carried(&start, &recording, QA_FILE, parse_qa)?.unwrap_or_default();
         let summary = episode.summary();
         let span = (summary.started_utc_ns, summary.ended_utc_ns);
-        let recorded = read_episode(&recording, span, between)?;
+        let recorded = read_episode_from(&recording, &start, span, between)?;
         let episode = episode
             .with_roles(recorded.roles)
             .with_cameras(recorded.cameras)

@@ -6,24 +6,24 @@
 
 use std::path::Path;
 
-use kapto_capture::reader::read_start;
+use kapto_capture::reader::RecordingStart;
 use kapto_config::ConfigFile;
 use kapto_config::carried::{carried_file, first};
 use kapto_core::KaptoError;
 
 /// The settings file `name` the recording at `recording` carries, read
-/// with `parse`; `None` if it carries none.
+/// with `parse` from `start`, what the recording's start holds; `None` if
+/// it carries none.
 ///
 /// # Errors
 ///
-/// `recording.unreadable` if the recording can't be read; the first
-/// problem `parse` reports, with how many more there are.
+/// The first problem `parse` reports, with how many more there are.
 pub fn carried<T>(
+    start: &RecordingStart,
     recording: &Path,
     name: &str,
     parse: impl FnOnce(&ConfigFile) -> Result<T, Vec<KaptoError>>,
 ) -> Result<Option<T>, KaptoError> {
-    let start = read_start(recording)?;
     let Some(data) = start.attachments.get(name) else {
         return Ok(None);
     };

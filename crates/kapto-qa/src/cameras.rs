@@ -8,10 +8,9 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use kapto_capture::reader::read_start;
+use kapto_capture::reader::RecordingStart;
 use kapto_config::StreamDeclaration;
 use kapto_config::carried::{carried_manifest, carried_streams};
-use kapto_core::KaptoError;
 use kapto_decode::camera::{CameraKind, Frame, PixelEncoding, frame};
 
 /// One camera's frames through an episode.
@@ -99,14 +98,13 @@ impl CameraReader {
 }
 
 /// The streams the recording at `recording` declares, by the `streams.toml`
-/// it carries. A recording whose stream declarations can't be read, as one
-/// recorded without a package carrying another file only, has none known:
-/// its other checks still run.
-pub(crate) fn declared_streams(recording: &Path) -> Result<Vec<StreamDeclaration>, KaptoError> {
-    let start = read_start(recording)?;
-    Ok(carried_manifest(&start.attachments, recording)
+/// its start, `start`, carries. A recording whose stream declarations can't
+/// be read, as one recorded without a package carrying another file only,
+/// has none known: its other checks still run.
+pub(crate) fn declared_streams(start: &RecordingStart, recording: &Path) -> Vec<StreamDeclaration> {
+    carried_manifest(&start.attachments, recording)
         .and_then(|manifest| carried_streams(&start.attachments, recording, manifest.as_ref()))
-        .unwrap_or_default())
+        .unwrap_or_default()
 }
 
 /// The size of the picture in `data`, a frame of a camera of `kind`, or why
