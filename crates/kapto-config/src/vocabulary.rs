@@ -22,7 +22,7 @@ use kapto_core::name::{is_dotted_name, is_name};
 use kapto_core::{ErrorCode, KaptoError};
 use toml_edit::Document;
 
-use crate::file::ConfigFile;
+use crate::file::{ConfigFile, read_folder_file};
 use crate::located::syntax_error;
 use crate::reader::{FileKey, Reader};
 use crate::session::{MEANINGFUL, Task, meaningful};
@@ -217,24 +217,17 @@ pub fn parse_vocabulary(file: &ConfigFile) -> Result<Vec<EventKind>, Vec<KaptoEr
 pub fn load_vocabulary(config_dir: &Path, tasks: &[Task]) -> Vocabulary {
     let path = config_dir.join(EVENTS_FILE);
     let mut vocabulary = Vocabulary::default();
-    let from_file = match std::fs::read_to_string(&path) {
-        Ok(contents) => {
-            let file = ConfigFile { path, contents };
-            match parse_vocabulary(&file) {
-                Ok(kinds) => Some(kinds),
-                Err(problems) => {
-                    vocabulary.problems = problems;
-                    None
-                }
+    let from_file = match read_folder_file(&path) {
+        Ok(Some(file)) => match parse_vocabulary(&file) {
+            Ok(kinds) => Some(kinds),
+            Err(problems) => {
+                vocabulary.problems = problems;
+                None
             }
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => {
-            vocabulary.problems.push(
-                KaptoError::new(ErrorCode::ConfigUnreadable)
-                    .detail(error.to_string())
-                    .context("file", path.display().to_string()),
-            );
+        },
+        Ok(None) => None,
+        Err(problem) => {
+            vocabulary.problems.push(problem);
             None
         }
     };

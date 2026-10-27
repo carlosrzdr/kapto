@@ -58,6 +58,31 @@ pub fn read_config_file(path: &Path, explicit: bool) -> Result<Option<ConfigFile
     }
 }
 
+/// Reads the file at `path` in the configuration folder; none if it isn't
+/// there, which a folder's optional files may well not be.
+///
+/// # Errors
+///
+/// `config.unreadable`, with the file as context, if it is there but can't
+/// be read.
+pub(crate) fn read_folder_file(path: &Path) -> Result<Option<ConfigFile>, KaptoError> {
+    match std::fs::read_to_string(path) {
+        Ok(contents) => Ok(Some(ConfigFile {
+            path: path.to_owned(),
+            contents,
+        })),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(unreadable(path, &error)),
+    }
+}
+
+/// `config.unreadable` for the file or folder at `path`.
+pub(crate) fn unreadable(path: &Path, error: &io::Error) -> KaptoError {
+    KaptoError::new(ErrorCode::ConfigUnreadable)
+        .detail(error.to_string())
+        .context("file", path.display().to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;

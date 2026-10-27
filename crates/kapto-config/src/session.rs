@@ -32,7 +32,7 @@ use kapto_core::name::is_name;
 use kapto_core::{ErrorCode, KaptoError};
 use toml_edit::Document;
 
-use crate::file::ConfigFile;
+use crate::file::{ConfigFile, read_folder_file, unreadable};
 use crate::located::syntax_error;
 use crate::reader::{FileKey, Reader};
 
@@ -304,11 +304,6 @@ pub fn load_sessions(config_dir: &Path) -> Sessions {
 
 /// The `.toml` files in `folder`, by name; none if it isn't there.
 fn toml_files(folder: &Path, problems: &mut Vec<KaptoError>) -> Vec<ConfigFile> {
-    let unreadable = |path: &Path, error: &std::io::Error| {
-        KaptoError::new(ErrorCode::ConfigUnreadable)
-            .detail(error.to_string())
-            .context("file", path.display().to_string())
-    };
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Vec::new(),
@@ -328,10 +323,10 @@ fn toml_files(folder: &Path, problems: &mut Vec<KaptoError>) -> Vec<ConfigFile> 
     paths.sort();
     paths
         .into_iter()
-        .filter_map(|path| match std::fs::read_to_string(&path) {
-            Ok(contents) => Some(ConfigFile { path, contents }),
-            Err(error) => {
-                problems.push(unreadable(&path, &error));
+        .filter_map(|path| match read_folder_file(&path) {
+            Ok(file) => file,
+            Err(problem) => {
+                problems.push(problem);
                 None
             }
         })
