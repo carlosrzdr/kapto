@@ -8,6 +8,7 @@
 //! A key is worked out once, when an episode's upload starts, and kept with
 //! it: changing the layout later never moves an episode already uploaded.
 
+use kapto_config::PLACEHOLDERS;
 use kapto_core::time::utc_iso8601;
 use kapto_core::{ErrorCode, KaptoError};
 use object_store::path::Path;
@@ -33,27 +34,41 @@ pub const NO_ROBOT: &str = "unpackaged";
 ///
 /// # Errors
 ///
-/// `config.invalid_value` if the result isn't a key storage takes, which a
-/// layout `kapto config validate` accepted never gives.
+/// `config.invalid_value` if the result isn't a key storage takes, or holds
+/// a placeholder this Kapto can't fill in, which a layout `kapto config
+/// validate` accepted never gives.
 pub fn episode_key(prefix: &str, layout: &str, values: &KeyValues<'_>) -> Result<Path, KaptoError> {
     // `2026-03-23T07:30:12.345000000Z`: every date placeholder is a part of it.
     let time = utc_iso8601(values.started_utc_ns);
     let part = |range: std::ops::Range<usize>| time.get(range).unwrap_or("0000");
-    let rendered = layout
-        .replace("{robot}", values.robot.unwrap_or(NO_ROBOT))
-        .replace("{date}", part(0..10))
-        .replace("{year}", part(0..4))
-        .replace("{month}", part(5..7))
-        .replace("{day}", part(8..10))
-        .replace("{hour}", part(11..13))
-        .replace("{episode}", values.episode)
-        .replace(
-            "{sha8}",
-            values
+    // The list a layout is checked against, so none it may hold is left unfilled.
+    let mut rendered = layout.to_owned();
+    for placeholder in PLACEHOLDERS {
+        if !rendered.contains(placeholder) {
+            continue;
+        }
+        let value = match placeholder {
+            "{robot}" => values.robot.unwrap_or(NO_ROBOT),
+            "{date}" => part(0..10),
+            "{year}" => part(0..4),
+            "{month}" => part(5..7),
+            "{day}" => part(8..10),
+            "{hour}" => part(11..13),
+            "{episode}" => values.episode,
+            "{sha8}" => values
                 .manifest_sha256
                 .get(..8)
                 .unwrap_or(values.manifest_sha256),
-        );
+            _ => {
+                return Err(
+                    KaptoError::new(ErrorCode::ConfigInvalidValue).detail(format!(
+                        "this Kapto can't fill in `{placeholder}` in the layout `{layout}`"
+                    )),
+                );
+            }
+        };
+        rendered = rendered.replace(placeholder, value);
+    }
     let key = if prefix.is_empty() {
         rendered
     } else {
@@ -104,5 +119,16 @@ mod tests {
         };
         let key = episode_key("", "{robot}/{episode}", &values).unwrap();
         assert!(key.as_ref().starts_with("unpackaged/"), "{key}");
+    }
+
+    #[test]
+    fn every_placeholder_a_layout_may_hold_is_filled_in() {
+        let layout = PLACEHOLDERS.join("/");
+        let key = episode_key("", &layout, &VALUES).unwrap();
+        assert!(!key.as_ref().contains(['{', '}']), "{key}");
+        assert_eq!(
+            key.as_ref(),
+            "arm7/2026-03-23/2026/03/23/07/20260323T073012.345Z-5f729d2c/01234567"
+        );
     }
 }
