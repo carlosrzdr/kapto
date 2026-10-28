@@ -799,6 +799,12 @@ fn how_a_recording_is_written_and_buffered_follows_the_capture_settings() {
             "4",
             "--capture-batch-messages",
             "16",
+            "--capture-pre-roll-max",
+            "32",
+            "--capture-udp-receive-buffer",
+            "4",
+            "--capture-disk-stop-below",
+            "1024",
         ],
     ));
     let of = |settings: &std::collections::BTreeMap<String, String>, name: &str| {
@@ -812,6 +818,12 @@ fn how_a_recording_is_written_and_buffered_follows_the_capture_settings() {
         ("writer.chunk_bytes", "1048576", "2097152"),
         ("writer.sync_interval_ns", "500000000", "250000000"),
         ("buffers.cap-rx-udp-0.batch_capacity", "64", "16"),
+        // The deployment's other settings that shaped it, as given.
+        ("settings.capture.pre_roll_max", "64", "32"),
+        ("settings.capture.udp_receive_buffer", "8", "4"),
+        ("settings.capture.writer_stall", "2", "4"),
+        ("settings.capture.batch_messages", "64", "16"),
+        ("settings.capture.disk_stop_below", "2048", "1024"),
     ] {
         assert_eq!(of(&defaults, name), default, "{name}");
         assert_eq!(of(&set, name), given, "{name}");

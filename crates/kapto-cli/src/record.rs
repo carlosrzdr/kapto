@@ -963,6 +963,7 @@ fn session(
     .map_err(|error| vec![error])?;
     (station.package, station.carried) = (package, carried);
     station.writer = writer;
+    station.settings = crate::capture::recorded_settings(&deployment);
     if station.package.is_some() {
         say!("Recording with {}.", describe(station.package.as_ref()));
     } else {

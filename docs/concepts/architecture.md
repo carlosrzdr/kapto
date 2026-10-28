@@ -140,7 +140,8 @@ tool and Foxglove:
 - before the first message, two metadata records that say what the
   recording is, so the file alone says so even if it is cut off:
   `kapto.episode` (its ID, Kapto's version, the robot package, profile
-  and task) and `kapto.capture` (how it is written and buffered; see
+  and task) and `kapto.capture` (how it is written and buffered, and the
+  other capture settings that shaped it; see
   [Recording format](../reference/recording.md)), and the robot package's
   files as attachments, as they were when capture loaded the package
   (meshes and textures are left out, each named with its SHA-256, unless

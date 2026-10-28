@@ -100,6 +100,9 @@ pub(crate) struct Station {
     pub(crate) preflight: Option<Preflight>,
     /// How each episode's recording is written (`capture.compression`).
     pub(crate) writer: WriterConfig,
+    /// The deployment's other settings that shape a recording, by key,
+    /// as each recording carries them.
+    pub(crate) settings: BTreeMap<String, String>,
     /// Each input's ring, in plan order, made when the station opens and
     /// kept for every phase.
     rings: Vec<KeptRing>,
@@ -401,6 +404,7 @@ impl Station {
             session: (None, None),
             preflight: None,
             writer: WriterConfig::default(),
+            settings: BTreeMap::new(),
             last_rings: Vec::new(),
         })
     }
@@ -682,7 +686,7 @@ impl Station {
                 &self.writer,
                 &buffers,
                 self.carried.meshes_attached,
-                &self.carried.left_out,
+                (&self.carried.left_out, &self.settings),
             ),
         )?;
         for file in &self.carried.files {

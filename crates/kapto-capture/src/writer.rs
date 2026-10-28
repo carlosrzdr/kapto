@@ -182,14 +182,16 @@ pub fn carried_record(carried: &[(&str, i64)]) -> BTreeMap<String, String> {
 /// The `kapto.capture` record's entries: how the recording is written
 /// (`writer.*`), the buffers of each input, under the name of the thread
 /// that receives it (`buffers.<thread>.*`), whether it carries the
-/// package's meshes (`attach_meshes`), and the SHA-256 of each package file
-/// it doesn't carry, under its path (`left_out.<path>`).
+/// package's meshes (`attach_meshes`), the SHA-256 of each package file
+/// it doesn't carry, under its path (`left_out.<path>`), and the
+/// deployment's other settings that shaped it, under their keys
+/// (`settings.<key>`).
 #[must_use]
 pub fn capture_record(
     config: &WriterConfig,
     buffers: &[(&str, &RingConfig)],
     attach_meshes: bool,
-    left_out: &BTreeMap<String, String>,
+    (left_out, settings): (&BTreeMap<String, String>, &BTreeMap<String, String>),
 ) -> BTreeMap<String, String> {
     #[derive(Serialize)]
     struct Settings<'a> {
@@ -239,6 +241,9 @@ pub fn capture_record(
     // Added by hand: a path's own dots would read as nesting to `flatten`.
     for (path, sha256) in left_out {
         entries.insert(format!("left_out.{path}"), sha256.clone());
+    }
+    for (key, value) in settings {
+        entries.insert(format!("settings.{key}"), value.clone());
     }
     entries
 }

@@ -224,7 +224,12 @@ and how often it is put on disk. `buffers.<thread>.*` is each input's
 buffers, named after the thread that receives it. `attach_meshes` is
 whether it carries the package's meshes (`capture.attach_meshes`), and
 `left_out.<path>` the SHA-256 of each package file it doesn't (see
-below), so it can be matched to a package later. Never a secret.
+below), so it can be matched to a package later. `settings.<key>` is
+each other setting of the [configuration](configuration.md) that
+shaped what it holds, as `kapto config` shows it: `capture.pre_roll_max`,
+`capture.udp_receive_buffer`, `capture.writer_stall`,
+`capture.batch_messages` and `capture.disk_stop_below`. Never a
+secret.
 
 | Name | Value |
 |---|---|
@@ -234,6 +239,8 @@ below), so it can be matched to a package later. Never a secret.
 | `buffers.cap-rx-udp-0.max_message_len` | `1500` |
 | `buffers.cap-rx-udp-0.memory_bytes` | `96768000` |
 | `left_out.meshes/link_1.stl` | `5b0e…` |
+| `settings.capture.pre_roll_max` | `64` |
+| `settings.capture.udp_receive_buffer` | `8` |
 | `writer.chunk_bytes` | `1048576` |
 | `writer.compression` | `lz4` |
 | `writer.compression_level` | `0` |

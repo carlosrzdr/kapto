@@ -567,9 +567,39 @@ fn recording_channels() -> String {
     )
 }
 
-fn recording() -> String {
-    use kapto_capture::writer::{CLOCK_MAP_RECORD, capture_record};
+/// The example `kapto.capture` record: one UDP input at 2 kHz, a mesh left
+/// out and two of the settings that shaped the recording.
+fn example_capture() -> std::collections::BTreeMap<String, String> {
+    use kapto_capture::writer::capture_record;
     use kapto_capture::{RingConfig, WriterConfig};
+
+    let ring = RingConfig::for_rate(
+        2000,
+        std::time::Duration::from_millis(500),
+        std::time::Duration::from_millis(2),
+        256,
+        1500,
+        1,
+    );
+    capture_record(
+        &WriterConfig::default(),
+        &[("cap-rx-udp-0", &ring)],
+        false,
+        (
+            &std::collections::BTreeMap::from([(
+                "meshes/link_1.stl".to_owned(),
+                "5b0e…".to_owned(),
+            )]),
+            &std::collections::BTreeMap::from([
+                ("capture.pre_roll_max".to_owned(), "64".to_owned()),
+                ("capture.udp_receive_buffer".to_owned(), "8".to_owned()),
+            ]),
+        ),
+    )
+}
+
+fn recording() -> String {
+    use kapto_capture::writer::CLOCK_MAP_RECORD;
     use kapto_store::records::{CAPTURE_RECORD, EPISODE_RECORD, SUMMARY_RECORD};
 
     let entries = |record: std::collections::BTreeMap<String, String>| {
@@ -580,20 +610,7 @@ fn recording() -> String {
         table
     };
     let start = example_start();
-    let ring = RingConfig::for_rate(
-        2000,
-        std::time::Duration::from_millis(500),
-        std::time::Duration::from_millis(2),
-        256,
-        1500,
-        1,
-    );
-    let capture = capture_record(
-        &WriterConfig::default(),
-        &[("cap-rx-udp-0", &ring)],
-        false,
-        &std::collections::BTreeMap::from([("meshes/link_1.stl".to_owned(), "5b0e…".to_owned())]),
-    );
+    let capture = example_capture();
     let mut page = String::from(HEADER);
     let channels = recording_channels();
     let _ = write!(
@@ -625,7 +642,12 @@ fn recording() -> String {
          buffers, named after the thread that receives it. `attach_meshes` is\n\
          whether it carries the package's meshes (`capture.attach_meshes`), and\n\
          `left_out.<path>` the SHA-256 of each package file it doesn't (see\n\
-         below), so it can be matched to a package later. Never a secret.\n\n\
+         below), so it can be matched to a package later. `settings.<key>` is\n\
+         each other setting of the [configuration](configuration.md) that\n\
+         shaped what it holds, as `kapto config` shows it: `capture.pre_roll_max`,\n\
+         `capture.udp_receive_buffer`, `capture.writer_stall`,\n\
+         `capture.batch_messages` and `capture.disk_stop_below`. Never a\n\
+         secret.\n\n\
          {}\n\
          ### `{SUMMARY_RECORD}`\n\n\
          Written when recording ends, before the file is closed, so a recording\n\

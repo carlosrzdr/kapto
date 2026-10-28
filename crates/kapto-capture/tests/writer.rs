@@ -580,7 +580,12 @@ fn records_written_before_the_first_message_survive_a_crash_and_the_capture_reco
         max_message_len: 1500,
         streams: 1,
     };
-    let settings = capture_record(&config, &[("cap-rx-udp-0", &ring)], false, &BTreeMap::new());
+    let settings = capture_record(
+        &config,
+        &[("cap-rx-udp-0", &ring)],
+        false,
+        (&BTreeMap::new(), &BTreeMap::new()),
+    );
     let mut recording = Recording::create(&file.0, &streams(&["arm"]), &clock(), &config).unwrap();
     let episode = BTreeMap::from([("id".to_owned(), "20260305T192345.123Z-1a2b3c4d".to_owned())]);
     recording
