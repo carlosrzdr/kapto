@@ -412,7 +412,8 @@ While recording, a **live tap** feeds the viewer without ever slowing the
 recording down. Once per batch the writer thread copies each stream's newest
 message into one of a few preallocated slots; with none free, it skips the
 message and counts it. A `cap-tap` thread decodes every message offered
-with its stream's declared layout and, about sixty times a second, sends
+with its stream's declared layout and, `viewer.display_rate` times a
+second (60 by default), sends
 one small datagram per stream to the viewer's Unix socket (setting
 `viewer.tap_socket`): the newest values, with each value's minimum and
 maximum since the last datagram, so however fast a stream is the viewer
@@ -499,8 +500,8 @@ kapto record ──cap-tap──▶ tap.sock ──▶ kapto viz-bridge ──�
 ```
 
 When it starts, the bridge loads the robot (`kapto-robot`). Then, as
-samples arrive on the socket (about sixty times a second, as the tap sends
-them), it takes every sample waiting, keeps each joint's newest value
+samples arrive on the socket (as often as the tap sends them,
+`viewer.display_rate` times a second), it takes every sample waiting, keeps each joint's newest value
 through the package's `mapping.toml`, and computes every link's pose with
 Kapto's forward kinematics. The poses and each sample's extremes go, as
 they arrive, to the live view: one binary frame per wake-up over a

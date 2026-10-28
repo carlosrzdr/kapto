@@ -58,6 +58,7 @@ use crate::record::{
     Plan, ReceiverBuffers, RecordSettings, describe, load_plan, package_of, recover,
 };
 use crate::station::{Live, Next, Outcome, Station};
+use crate::viewer_tap::{self, LiveViewOut};
 use crate::viz_bridge::warning;
 
 /// Runs `kapto capture`.
@@ -262,7 +263,7 @@ fn open_station(
     let mut station = Station::open(
         plan,
         (declarations, clock),
-        live_view(deployment),
+        &live_view(deployment),
         deployment.data_dir.value.clone(),
         udp_options(deployment),
     )
@@ -709,14 +710,15 @@ pub(crate) fn disk_limits(deployment: &DeploymentConfig) -> DiskLimits {
     }
 }
 
-/// Where the live view's samples and frames go, and how many frames a
-/// second of each camera: the settings `Station::open` takes.
-pub(crate) fn live_view(deployment: &DeploymentConfig) -> (&Path, &Path, u32) {
-    (
-        &deployment.tap_socket.value,
-        &deployment.frame_socket.value,
-        deployment.viewer_camera_max_fps.value,
-    )
+/// Where the live view's samples and frames go, and how often: the
+/// settings `Station::open` takes.
+pub(crate) fn live_view(deployment: &DeploymentConfig) -> LiveViewOut<'_> {
+    LiveViewOut {
+        tap_socket: &deployment.tap_socket.value,
+        frame_socket: &deployment.frame_socket.value,
+        camera_max_fps: deployment.viewer_camera_max_fps.value,
+        send_interval: viewer_tap::send_interval(deployment.viewer_display_rate.value),
+    }
 }
 
 /// The receive buffer each UDP socket asks for
@@ -765,6 +767,35 @@ mod tests {
     use std::sync::atomic::AtomicU64;
 
     use super::*;
+
+    #[test]
+    fn the_live_view_is_sent_to_as_often_as_the_display_rate_says() {
+        let env = |_: &str| None;
+        let at = |rate: Option<&str>| {
+            let cli: Vec<kapto_config::CliOverride> = rate
+                .map(|rate| kapto_config::CliOverride {
+                    key: "viewer.display_rate",
+                    value: rate.to_owned(),
+                    flag: "--viewer-display-rate".to_owned(),
+                })
+                .into_iter()
+                .collect();
+            let deployment = DeploymentConfig::resolve(&kapto_config::Inputs {
+                file: None,
+                env: &env,
+                cli: &cli,
+            })
+            .unwrap();
+            let interval = live_view(&deployment).send_interval;
+            (interval, viewer_tap::simulated_lateness(interval))
+        };
+        assert_eq!(
+            at(Some("10")),
+            (Duration::from_millis(100), Duration::from_millis(300)),
+            "the simulation's time may be as late as three sends"
+        );
+        assert_eq!(at(None).0, Duration::from_secs(1) / 60, "60 by default");
+    }
 
     #[test]
     fn capture_says_what_its_threads_take_with_two_episodes_hashed_at_once() {

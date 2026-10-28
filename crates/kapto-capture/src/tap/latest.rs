@@ -4,8 +4,8 @@
 //! them to the viewer, for whoever asks what the robot is doing right now
 //! (the capture process's `status`).
 //!
-//! Written at most once per stream each time the tap thread sends, about
-//! sixty times a second, never per message; the lock is held only to copy a
+//! Written at most once per stream each time the tap thread sends, as
+//! often as the live view moves the robot, never per message; the lock is held only to copy a
 //! few numbers.
 
 use std::sync::Mutex;

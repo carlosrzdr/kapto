@@ -147,7 +147,7 @@ fn bridge_settings(
     settings.frame_socket = Some(deployment.frame_socket.value.clone());
     settings.cameras = cameras;
     settings.display_interval =
-        Duration::from_secs(1) / deployment.viewer_display_rate.value.max(1);
+        crate::viewer_tap::send_interval(deployment.viewer_display_rate.value);
     settings.history_bytes = deployment.viewer_history_mib.value * 1024 * 1024;
     settings.history_age = deployment.viewer_history_age.value;
     settings.page_share = PageShare {

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The recording's live tap for the viewer: the `cap-tap` thread that
-//! decodes every message the writer offers and, about sixty times a second,
-//! sends each stream's newest values with their minimums and maximums since
+//! decodes every message the writer offers and, as often as the live view
+//! moves the robot (`viewer.display_rate`), sends each stream's newest values with their minimums and maximums since
 //! the last send to the viewer's socket, keeping the newest values for
 //! capture's status too, and a simulation's newest time for its loss
 //! accounting. Between sends, it writes each camera's newest
@@ -24,13 +24,31 @@ use kapto_core::say;
 use kapto_decode::{Decoder, Value};
 use kapto_robot::ValueSource;
 
-/// How often samples are sent: a display's refresh rate.
-const SEND_INTERVAL: Duration = Duration::from_millis(16);
+/// How often samples are sent, and the live view moves the robot, for
+/// `viewer.display_rate` times a second.
+pub(crate) fn send_interval(display_rate: u32) -> Duration {
+    Duration::from_secs(1) / display_rate.max(1)
+}
 
-/// How old the simulation's time the tap keeps may be when read: decoded
-/// once per send, from messages that waited up to one interval, with as
-/// much again for the thread running late.
-pub(crate) const SIMULATED_LATENESS: Duration = Duration::from_millis(3 * 16);
+/// How old the simulation's time the tap keeps may be when read, sending
+/// every `send_interval`: decoded once per send, from messages that waited
+/// up to one interval, with as much again for the thread running late.
+pub(crate) fn simulated_lateness(send_interval: Duration) -> Duration {
+    send_interval * 3
+}
+
+/// Where the live view's samples and frames go, and how often: the
+/// settings [`crate::station::Station::open`] takes.
+pub(crate) struct LiveViewOut<'a> {
+    /// The viewer's tap socket, for the samples.
+    pub(crate) tap_socket: &'a Path,
+    /// The viewer's frame socket.
+    pub(crate) frame_socket: &'a Path,
+    /// Frames a second, at most, of each camera.
+    pub(crate) camera_max_fps: u32,
+    /// How often samples are sent: see [`send_interval`].
+    pub(crate) send_interval: Duration,
+}
 
 /// The tap thread's work.
 pub(crate) struct ViewerTap {
@@ -46,6 +64,8 @@ pub(crate) struct ViewerTap {
     frames: Option<FrameSender>,
     /// The value playing `time.simulated`, if one does, and its newest.
     clock: Option<(ValueSource, Arc<SimulatedNow>)>,
+    /// How often samples are sent.
+    interval: Duration,
 }
 
 /// What [`open`] prepares.
@@ -74,12 +94,12 @@ pub(crate) struct Cameras<'a> {
     pub(crate) max_fps: u32,
 }
 
-/// Prepares the tap: the writer's end, the thread's work, the counters and
-/// the newest values, with the simulation's time if `clock` is the value
-/// playing it. Without a socket to send from, recording goes ahead without
-/// a tap.
+/// Prepares the tap, sending every `interval`: the writer's end, the
+/// thread's work, the counters and the newest values, with the
+/// simulation's time if `clock` is the value playing it. Without a socket
+/// to send from, recording goes ahead without a tap.
 pub(crate) fn open(
-    socket: &Path,
+    (socket, interval): (&Path, Duration),
     declarations: &[StreamDeclaration],
     max_message_len: usize,
     cameras: &Cameras<'_>,
@@ -140,6 +160,7 @@ pub(crate) fn open(
             latest: Arc::clone(&latest),
             frames: sender,
             clock,
+            interval,
         },
         stats,
         latest,
@@ -155,7 +176,7 @@ impl ViewerTap {
         let mut values = Vec::new();
         let mut numbers = Vec::new();
         loop {
-            let deadline = Instant::now() + SEND_INTERVAL;
+            let deadline = Instant::now() + self.interval;
             let finished = self.drain.is_finished();
             {
                 let _span = kapto_core::span!("decode for the live view");

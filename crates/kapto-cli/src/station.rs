@@ -63,7 +63,7 @@ use kapto_transport::{
 
 use crate::output::{out, outln};
 use crate::record::{Plan, Source};
-use crate::viewer_tap;
+use crate::viewer_tap::{self, LiveViewOut};
 
 /// A result that may carry several problems, reported together.
 pub(crate) type Outcome<T> = Result<T, Vec<KaptoError>>;
@@ -85,6 +85,8 @@ pub(crate) struct Station {
     /// The simulation's newest time, while the live view runs and a value
     /// plays `time.simulated`: the loss accounting judges silences by it.
     simulated: Option<Arc<SimulatedNow>>,
+    /// How old that time may be when read, as often as the tap sends.
+    simulated_lateness: Duration,
     /// The robot package the streams were declared in, named in each
     /// episode; `None` records them `unchecked`.
     pub(crate) package: Option<PackageIdentity>,
@@ -305,9 +307,10 @@ pub(crate) struct Live<'a> {
 }
 
 impl Station {
-    /// Opens every input and starts the live view, which sends to
-    /// `tap_socket`, and the cameras' frames to `frame_socket` at most
-    /// `camera_max_fps` a second each, for as long as the station is open.
+    /// Opens every input and starts the live view, which sends to its tap
+    /// socket every `send_interval`, and the cameras' frames to its frame
+    /// socket at most `camera_max_fps` a second each, for as long as the
+    /// station is open.
     /// Without a socket the station works without a live view. UDP sockets
     /// ask for the receive buffer `udp` says.
     ///
@@ -317,7 +320,7 @@ impl Station {
     pub(crate) fn open(
         plan: Plan,
         (declarations, clock): (&[StreamDeclaration], Option<ValueSource>),
-        (tap_socket, frame_socket, camera_max_fps): (&Path, &Path, u32),
+        live_view: &LiveViewOut<'_>,
         data_dir: PathBuf,
         udp: UdpOptions,
     ) -> Result<Self, KaptoError> {
@@ -337,11 +340,11 @@ impl Station {
         });
         let cameras = viewer_tap::Cameras {
             streams: &plan.cameras,
-            socket: frame_socket,
-            max_fps: camera_max_fps,
+            socket: live_view.frame_socket,
+            max_fps: live_view.camera_max_fps,
         };
         let opened = viewer_tap::open(
-            tap_socket,
+            (live_view.tap_socket, live_view.send_interval),
             declarations,
             largest.max().unwrap_or(0),
             &cameras,
@@ -392,6 +395,7 @@ impl Station {
             tap_thread,
             latest,
             simulated,
+            simulated_lateness: viewer_tap::simulated_lateness(live_view.send_interval),
             package: None,
             carried: Carried::default(),
             session: (None, None),
@@ -886,7 +890,7 @@ impl Station {
                     .collect();
                 let mut accounting = Accounting::new(Arc::clone(counters), &detections);
                 if let Some(now) = &self.simulated {
-                    accounting.follow_simulated(Arc::clone(now), viewer_tap::SIMULATED_LATENESS);
+                    accounting.follow_simulated(Arc::clone(now), self.simulated_lateness);
                 }
                 if recording {
                     accounting.set_post_roll(self.post_roll.clone());
@@ -1495,7 +1499,12 @@ mod tests {
         Station::open(
             plan,
             (&declarations, None),
-            (&nowhere, &nowhere, 30),
+            &LiveViewOut {
+                tap_socket: &nowhere,
+                frame_socket: &nowhere,
+                camera_max_fps: 30,
+                send_interval: viewer_tap::send_interval(60),
+            },
             folder.join("data"),
             UdpOptions::default(),
         )

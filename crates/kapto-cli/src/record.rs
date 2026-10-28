@@ -956,7 +956,7 @@ fn session(
     let mut station = Station::open(
         plan,
         (&declarations, clock),
-        crate::capture::live_view(&deployment),
+        &crate::capture::live_view(&deployment),
         deployment.data_dir.value.clone(),
         crate::capture::udp_options(&deployment),
     )
