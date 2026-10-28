@@ -509,9 +509,14 @@ fn after_a_stop_the_writer_leaves_out_what_its_receiver_did_not_count() {
         .map(|(topic, ..)| topic)
         .collect();
     assert_eq!(topics, ["joints", "voice", "voice", "joints", "voice"]);
-    for (stream, messages) in [(0, 2), (1, 3)] {
+    // Only the voice received at 8 s, after the stop, counts as post-roll:
+    // the early batch's receiver hadn't seen the stop.
+    for (stream, messages, post_roll) in [(0, 2, 0), (1, 3, 1)] {
         let totals = counters.totals(stream);
-        assert_eq!((totals.received, totals.written), (messages, messages));
+        assert_eq!(
+            (totals.received, totals.written, totals.post_roll),
+            (messages, messages, post_roll)
+        );
     }
 }
 

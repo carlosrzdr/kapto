@@ -93,15 +93,26 @@ impl StreamTotals {
     }
 }
 
+/// One stream's counters, on a cache line of their own so streams'
+/// updates don't contend; those the writer adds to on a second, apart from
+/// the receiver's.
 #[derive(Debug, Default)]
+#[repr(align(64))]
 struct StreamCounters {
     received: AtomicU64,
     decoded: AtomicU64,
-    written: AtomicU64,
     dropped_by_us: AtomicU64,
     lost_upstream: AtomicU64,
     counted_by_publishers: AtomicBool,
     pre_roll: AtomicU64,
+    writer: WriterCounters,
+}
+
+/// What the writer thread counts, for each run of a stream's messages.
+#[derive(Debug, Default)]
+#[repr(align(64))]
+struct WriterCounters {
+    written: AtomicU64,
     post_roll: AtomicU64,
 }
 
@@ -129,12 +140,12 @@ impl LossCounters {
             .map_or_else(StreamTotals::default, |counters| StreamTotals {
                 received: counters.received.load(Ordering::Relaxed),
                 decoded: counters.decoded.load(Ordering::Relaxed),
-                written: counters.written.load(Ordering::Relaxed),
+                written: counters.writer.written.load(Ordering::Relaxed),
                 dropped_by_us: counters.dropped_by_us.load(Ordering::Relaxed),
                 lost_upstream: counters.lost_upstream.load(Ordering::Relaxed),
                 counted_by_publishers: counters.counted_by_publishers.load(Ordering::Relaxed),
                 pre_roll: counters.pre_roll.load(Ordering::Relaxed),
-                post_roll: counters.post_roll.load(Ordering::Relaxed),
+                post_roll: counters.writer.post_roll.load(Ordering::Relaxed),
             })
     }
 
@@ -168,7 +179,10 @@ impl LossCounters {
     /// Counts `messages` of `stream` as stored in the recording.
     pub fn add_written(&self, stream: StreamIndex, messages: u64) {
         if let Some(counters) = self.streams.get(usize::from(stream)) {
-            counters.written.fetch_add(messages, Ordering::Relaxed);
+            counters
+                .writer
+                .written
+                .fetch_add(messages, Ordering::Relaxed);
         }
     }
 
@@ -197,7 +211,10 @@ impl LossCounters {
     /// asked.
     pub fn add_post_roll(&self, stream: StreamIndex, messages: u64) {
         if let Some(counters) = self.streams.get(usize::from(stream)) {
-            counters.post_roll.fetch_add(messages, Ordering::Relaxed);
+            counters
+                .writer
+                .post_roll
+                .fetch_add(messages, Ordering::Relaxed);
         }
     }
 

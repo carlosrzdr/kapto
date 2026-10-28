@@ -635,6 +635,17 @@ impl Recording {
         let after_stop = batch.stopped() != crate::post_roll::NOT_STOPPED
             && batch.recv_time().as_nanos() >= batch.stopped();
         let mut written_messages = 0;
+        // Counted once per run of one stream's messages, as they were
+        // received, rather than once per message.
+        let mut run: Option<(StreamIndex, u64)> = None;
+        let count_run = |run: Option<(StreamIndex, u64)>| {
+            if let Some((stream, messages)) = run {
+                counters.add_written(stream, messages);
+                if after_stop {
+                    counters.add_post_roll(stream, messages);
+                }
+            }
+        };
         for (index, (stream, payload)) in batch.messages().enumerate() {
             if self
                 .post_roll
@@ -661,6 +672,7 @@ impl Recording {
                 None => Err(None),
             };
             if let Err(error) = written {
+                count_run(run);
                 // Those past their post-roll were never counted received.
                 for (stream, _) in batch.messages().skip(index) {
                     if !self
@@ -676,12 +688,16 @@ impl Recording {
                 });
             }
             channel.next_sequence = channel.next_sequence.wrapping_add(1);
-            counters.add_written(stream, 1);
-            if after_stop {
-                counters.add_post_roll(stream, 1);
-            }
+            run = match run {
+                Some((current, messages)) if current == stream => Some((current, messages + 1)),
+                _ => {
+                    count_run(run);
+                    Some((stream, 1))
+                }
+            };
             written_messages += 1;
         }
+        count_run(run);
         self.durability.written(batch.recv_time(), written_messages);
         Ok(())
     }
