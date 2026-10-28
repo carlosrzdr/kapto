@@ -393,6 +393,7 @@ name = "kapto-core"
 version = "0.0.0"
 dependencies = [
  "rustix",
+ "sha2",
 ]
 
 [[package]]
@@ -428,7 +429,6 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
- "sha2",
 ]
 
 [[package]]
