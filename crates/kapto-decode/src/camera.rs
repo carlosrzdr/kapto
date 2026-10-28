@@ -8,6 +8,8 @@
 
 use std::fmt;
 
+use kapto_core::ByteOrder;
+
 /// How a raw frame's pixels are laid out, named as ROS 2 names them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PixelEncoding {
@@ -221,14 +223,14 @@ struct Cdr<'a> {
     /// alignment counts.
     bytes: &'a [u8],
     at: usize,
-    little_endian: bool,
+    order: ByteOrder,
 }
 
 impl<'a> Cdr<'a> {
     fn new(message: &'a [u8]) -> Result<Self, FrameError> {
-        let little_endian = match message.get(..2) {
-            Some([0, 0]) => false,
-            Some([0, 1]) => true,
+        let order = match message.get(..2) {
+            Some([0, 0]) => ByteOrder::Big,
+            Some([0, 1]) => ByteOrder::Little,
             Some(_) => return Err(FrameError::Unreadable("not plain CDR")),
             None => return Err(FrameError::Unreadable("shorter than its header")),
         };
@@ -237,7 +239,7 @@ impl<'a> Cdr<'a> {
                 .get(4..)
                 .ok_or(FrameError::Unreadable("shorter than its header"))?,
             at: 0,
-            little_endian,
+            order,
         })
     }
 
@@ -262,11 +264,7 @@ impl<'a> Cdr<'a> {
             .take(4)?
             .try_into()
             .map_err(|_| FrameError::Unreadable("cut short"))?;
-        Ok(if self.little_endian {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
-        })
+        Ok(self.order.read(bytes))
     }
 
     /// A string, without its terminating zero byte.

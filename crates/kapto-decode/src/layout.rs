@@ -228,10 +228,7 @@ fn bytes<const N: usize>(payload: &[u8], offset: usize) -> Option<[u8; N]> {
 macro_rules! number {
     ($ty:ty, $payload:expr, $read:expr) => {{
         let raw = bytes::<{ size_of::<$ty>() }>($payload, $read.offset)?;
-        match $read.endianness {
-            ByteOrder::Little => <$ty>::from_le_bytes(raw),
-            ByteOrder::Big => <$ty>::from_be_bytes(raw),
-        }
+        $read.endianness.read::<$ty>(raw)
     }};
 }
 

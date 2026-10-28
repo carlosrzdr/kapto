@@ -90,7 +90,8 @@ impl Framing {
                 let Some(field) = bytes.get(*length_offset..length_offset + length_bytes) else {
                     return Next::NeedMore;
                 };
-                let length = field_value(field, *order);
+                // A field is at most 8 bytes wide (`validate`).
+                let length = order.read_unsigned(field).unwrap_or(u64::MAX);
                 let total = if *includes_header {
                     // A length shorter than the header is nonsense; treat the
                     // header alone as the frame so the stream moves on.
@@ -137,17 +138,6 @@ impl Framing {
             Self::Fixed(_) => Next::NeedMore,
         }
     }
-}
-
-/// An unsigned length field.
-fn field_value(field: &[u8], order: ByteOrder) -> u64 {
-    let mut value = 0_u64;
-    let mut add = |byte: &u8| value = (value << 8) | u64::from(*byte);
-    match order {
-        ByteOrder::Big => field.iter().for_each(&mut add),
-        ByteOrder::Little => field.iter().rev().for_each(&mut add),
-    }
-    value
 }
 
 /// Where `needle`, which isn't empty, first occurs in `haystack`: each
@@ -436,8 +426,6 @@ mod tests {
             frames(&mut deframer, b"\x02ab\x01c", &[1]),
             [b"\x02ab".to_vec(), b"\x01c".to_vec()]
         );
-        assert_eq!(field_value(&[0x01, 0x02], ByteOrder::Little), 0x0201);
-        assert_eq!(field_value(&[0x01, 0x02], ByteOrder::Big), 0x0102);
     }
 
     #[test]

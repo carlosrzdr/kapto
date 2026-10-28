@@ -53,17 +53,7 @@ impl SequenceField {
     pub fn read(&self, payload: &[u8]) -> Option<u64> {
         let len = self.width.bytes();
         let bytes = payload.get(self.offset..self.offset.checked_add(len)?)?;
-        let mut number = [0; 8];
-        Some(match self.byte_order {
-            ByteOrder::Little => {
-                number[..len].copy_from_slice(bytes);
-                u64::from_le_bytes(number)
-            }
-            ByteOrder::Big => {
-                number[8 - len..].copy_from_slice(bytes);
-                u64::from_be_bytes(number)
-            }
-        })
+        self.byte_order.read_unsigned(bytes)
     }
 }
 

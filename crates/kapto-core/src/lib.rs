@@ -18,7 +18,7 @@ pub mod stream;
 pub mod sync;
 pub mod time;
 
-pub use byte_order::ByteOrder;
+pub use byte_order::{ByteOrder, Number};
 pub use clock::{ClockMap, ClockSample, ClockStep, FreshClock};
 pub use episode::EpisodeId;
 pub use error::{ErrorCode, KaptoError, ResultExt};

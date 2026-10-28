@@ -17,6 +17,7 @@
 
 use std::fmt;
 
+use kapto_core::ByteOrder;
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::forward_to_deserialize_any;
 
@@ -45,7 +46,7 @@ impl de::Error for CdrError {
 struct Reader<'de> {
     data: &'de [u8],
     pos: usize,
-    little: bool,
+    order: ByteOrder,
     /// How many messages deep the value being read is.
     depth: usize,
 }
@@ -86,12 +87,7 @@ impl<'de> Reader<'de> {
     }
 
     fn u32(&mut self) -> Result<u32, CdrError> {
-        let bytes = self.array::<4>()?;
-        Ok(if self.little {
-            u32::from_le_bytes(bytes)
-        } else {
-            u32::from_be_bytes(bytes)
-        })
+        Ok(self.order.read(self.array::<4>()?))
     }
 
     /// A count of what follows, checked against the bytes left so a
@@ -111,11 +107,7 @@ impl<'de> Reader<'de> {
 macro_rules! number {
     ($reader:expr, $ty:ty) => {{
         let bytes = $reader.array::<{ size_of::<$ty>() }>()?;
-        if $reader.little {
-            <$ty>::from_le_bytes(bytes)
-        } else {
-            <$ty>::from_be_bytes(bytes)
-        }
+        $reader.order.read::<$ty>(bytes)
     }};
 }
 
@@ -129,9 +121,9 @@ pub fn deserializer<'de, 'd>(
     payload: &'de [u8],
     definitions: &'d MessageDefinitions,
 ) -> Result<CdrDeserializer<'de, 'd>, CdrError> {
-    let little = match payload.get(..2) {
-        Some([0, 1]) => true,
-        Some([0, 0]) => false,
+    let order = match payload.get(..2) {
+        Some([0, 1]) => ByteOrder::Little,
+        Some([0, 0]) => ByteOrder::Big,
         Some(other) => {
             return Err(CdrError(format!(
                 "encapsulation {:02x}{:02x} isn't plain CDR",
@@ -147,7 +139,7 @@ pub fn deserializer<'de, 'd>(
         reader: Reader {
             data: payload,
             pos: ORIGIN,
-            little,
+            order,
             depth: 0,
         },
         definitions,
