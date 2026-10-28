@@ -142,8 +142,10 @@ traits unless the engine's design document says otherwise.
 ### 6.2 Behaviour is configuration
 
 Retries, timeouts, sizes, rates, thresholds and limits come from typed
-config with documented defaults (one `Default` per policy type, the source
-of the generated reference). Precedence: deployment keys (ports, paths,
+config with documented defaults, each written once: a deployment key's in
+the table of keys (`crates/kapto-config/src/keys.rs`), the source of the
+generated reference, a code default that repeats one tested against it; a
+recording key's in its settings type's `Default`. Precedence: deployment keys (ports, paths,
 auth, destinations): default < `kapto.toml` < env < flag. Recording keys
 (decoders, mapping, QA, relevance): default < package < profile < task <
 per-range override, never env or flags.

@@ -204,8 +204,8 @@ uploads that start after it.
   it is.
 - Retries, backoff, timeouts, part size, parallel parts, the most
   requests in flight, the bandwidth cap, verification (`server_checksum`, `read_back`, `size_only`)
-  and the marker: each with its default in one `Default` implementation,
-  which is also the source of the configuration reference.
+  and the marker: each with its default in the table of deployment keys,
+  written once, which is also the source of the configuration reference.
 
 **Credentials by reference only.** A destination names where its
 credentials come from: environment variables, a mounted credentials or
