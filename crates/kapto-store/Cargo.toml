@@ -14,6 +14,9 @@ rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+# An independent hash of a task's text, to check its content hash.
 sha2.workspace = true
 
 [lints]

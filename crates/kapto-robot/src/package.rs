@@ -20,16 +20,16 @@
 //! ```
 
 use std::collections::BTreeMap;
+use std::convert::Infallible;
 use std::fmt::Write as _;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use kapto_config::{
     Layout, PACKAGE_FILE, PackageManifest, QA_FILE, QaSettings, parse_layout,
     parse_package_manifest, parse_qa, read_config_file,
 };
-use kapto_core::{ErrorCode, KaptoError, hex};
-use sha2::{Digest, Sha256};
+use kapto_core::digest::{HashStopped, hash_file, sha256};
+use kapto_core::{ErrorCode, KaptoError};
 
 /// A loaded robot package.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -157,7 +157,7 @@ impl Package {
                         .context("path", path.display().to_string())
                 };
                 let data = std::fs::read(&path).map_err(|error| unreadable(error.to_string()))?;
-                if hex(&Sha256::digest(&data)) != file.sha256 {
+                if sha256(&data) != file.sha256 {
                     return Err(unreadable(
                         "it changed after the package was loaded; load it again".to_owned(),
                     ));
@@ -337,7 +337,7 @@ pub fn content_hash(files: &[PackageFile]) -> String {
     for file in files {
         let _ = writeln!(lines, "{}  {}", file.sha256, file.path);
     }
-    hex(&Sha256::digest(lines.as_bytes()))
+    sha256(lines.as_bytes())
 }
 
 /// Every file under `folder` but those named with a leading dot, hashed, in
@@ -387,7 +387,8 @@ fn walk(
                 .filter_map(|component| component.as_os_str().to_str())
                 .collect();
             let key = key.join("/");
-            let (bytes, sha256) = hash_file(&path).map_err(|error| unreadable(&path, error))?;
+            let (bytes, sha256) = hash_file(&path, &mut || Ok::<_, Infallible>(()))
+                .map_err(|HashStopped::Read(error)| unreadable(&path, error))?;
             found.insert(
                 key.clone(),
                 PackageFile {
@@ -399,20 +400,4 @@ fn walk(
         }
     }
     Ok(())
-}
-
-fn hash_file(path: &Path) -> std::io::Result<(u64, String)> {
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; 64 * 1024];
-    let mut bytes = 0;
-    loop {
-        let read = file.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-        bytes += read as u64;
-    }
-    Ok((bytes, hex(&hasher.finalize())))
 }

@@ -22,7 +22,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use kapto_config::UploadDestination;
 use kapto_core::backoff::{Backoff, Jitter};
 use kapto_core::clock::utc_now_ns;
-use kapto_core::{ErrorCode, KaptoError, hex, say};
+use kapto_core::digest::sha256;
+use kapto_core::{ErrorCode, KaptoError, say};
 use kapto_server::jobs::{Found, JOB_SOCKET, JobClient, JobOrder, JobRequest, UPLOAD};
 use kapto_store::manifest::MANIFEST_FILE;
 use kapto_store::{Episode, JobFailure, UploadCounts, UploadedObject, episode_folder};
@@ -31,7 +32,6 @@ use kapto_upload::episode::{
 };
 use kapto_upload::key::{KeyValues, episode_key};
 use kapto_upload::stores;
-use sha2::{Digest, Sha256};
 
 use super::{POLL, WAIT, step, wait};
 
@@ -145,7 +145,7 @@ async fn upload(
         robot: robot.as_deref(),
         episode: &episode.id,
         started_utc_ns: episode.started_utc_ns,
-        manifest_sha256: &hex(&Sha256::digest(&manifest)),
+        manifest_sha256: &sha256(&manifest),
     };
     let mut first_failure = None;
     // Only those serve says the episode goes to now: each destination

@@ -17,7 +17,6 @@ use std::str::FromStr;
 use kapto_core::{ClockMap, EpisodeId, ErrorCode, KaptoError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 use crate::sidecar::write_json;
 
@@ -173,7 +172,7 @@ pub fn content_hash<T: Serialize>(copy: &T) -> String {
         .filter(|(key, _)| key.as_str() != "id" && key.as_str() != "hash")
         .collect();
     let text = serde_json::to_string(&fields).unwrap_or_default();
-    kapto_core::hex(&Sha256::digest(text.as_bytes()))
+    kapto_core::digest::sha256(text.as_bytes())
 }
 
 impl OperationMode {
@@ -563,6 +562,7 @@ mod tests {
     use std::time::Duration;
 
     use kapto_core::{ClockSample, RecvTime};
+    use sha2::{Digest, Sha256};
 
     use super::*;
 

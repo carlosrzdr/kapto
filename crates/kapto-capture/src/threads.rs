@@ -197,7 +197,7 @@ impl ThreadMemory {
             },
             one(
                 Thread::Finalise,
-                crate::hash_behind::CHUNK.max(kapto_store::manifest::HASH_BUFFER_BYTES),
+                crate::hash_behind::CHUNK.max(kapto_core::digest::HASH_BUFFER_BYTES),
             ),
         ]);
         if live_view {
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(memory.count(), 13);
         let buffers = crate::preflight::WRITE_BLOCK_BYTES
             + 2 * crate::hash_behind::CHUNK
-            + kapto_store::manifest::HASH_BUFFER_BYTES;
+            + kapto_core::digest::HASH_BUFFER_BYTES;
         assert_eq!(
             memory.total_bytes(),
             13 * (STACK_BYTES + SMALL_BYTES) + buffers

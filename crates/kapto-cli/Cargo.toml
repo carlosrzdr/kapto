@@ -56,7 +56,6 @@ signal-hook.workspace = true
 mcap.workspace = true
 # The stores the worker's upload lane opens (docs/design/uploads.md).
 object_store.workspace = true
-sha2.workspace = true
 # The upload lane's runtime: uploads are idle connections (docs/design/process-and-thread-model.md,
 # uploads.md).
 tokio = { workspace = true, features = ["rt", "time"] }

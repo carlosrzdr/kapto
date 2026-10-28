@@ -5,6 +5,7 @@
 pub mod backoff;
 pub mod byte_order;
 pub mod clock;
+pub mod digest;
 pub mod episode;
 pub mod error;
 pub mod failpoints;

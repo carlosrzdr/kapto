@@ -7,14 +7,14 @@
 //! `_FINALISED`, and its files match the manifest. Anything reading episodes
 //! (uploads, exporters, other tools) checks exactly that, and nothing else.
 
-use std::fs::{self, File};
-use std::io::{self, Read};
+use std::fs;
+use std::io;
 use std::path::Path;
 
+use kapto_core::digest::{self, HashStopped};
 use kapto_core::{EpisodeId, ErrorCode, KaptoError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 
 pub use crate::sidecar::sync_directory;
 use crate::sidecar::write_json;
@@ -30,9 +30,6 @@ pub const FORMAT: &str = "kapto.manifest";
 
 /// The manifest version this code writes.
 pub const VERSION: u32 = 1;
-
-/// How much is read at a time to hash a file, in one buffer for the file.
-pub const HASH_BUFFER_BYTES: usize = 256 * 1024;
 
 /// Every file of a finalised episode, with its size and SHA-256.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -110,8 +107,8 @@ impl Manifest {
                 }
                 let (bytes, sha256) = hash_file(&dir.join(&path), &mut || Ok(())).map_err(
                     |stopped| match stopped {
-                        Stopped::Read(error) => write_failed(dir, error),
-                        Stopped::Between(error) => error,
+                        HashStopped::Read(error) => write_failed(dir, error),
+                        HashStopped::Between(error) => error,
                     },
                 )?;
                 Ok(FileEntry {
@@ -205,8 +202,8 @@ impl Manifest {
             }
             let (bytes, sha256) =
                 hash_file(&dir.join(&entry.path), between).map_err(|stopped| match stopped {
-                    Stopped::Read(error) => unreadable_file(dir, &error),
-                    Stopped::Between(error) => error,
+                    HashStopped::Read(error) => unreadable_file(dir, &error),
+                    HashStopped::Between(error) => error,
                 })?;
             if bytes != entry.bytes || sha256 != entry.sha256 {
                 discrepancies.push(Discrepancy::Changed(entry.path.clone()));
@@ -297,38 +294,17 @@ fn is_bookkeeping(name: &str) -> bool {
     name == MANIFEST_FILE || name == FINALISED_FILE || name == format!("{MANIFEST_FILE}.tmp")
 }
 
-/// Why hashing a file stopped short.
-enum Stopped {
-    /// The file couldn't be read.
-    Read(io::Error),
-    /// What is called between chunks said to stop.
-    Between(KaptoError),
-}
-
 /// The size and SHA-256 of the file at `path`, calling `between` after each
 /// chunk read.
 fn hash_file(
     path: &Path,
     between: &mut dyn FnMut() -> Result<(), KaptoError>,
-) -> Result<(u64, String), Stopped> {
+) -> Result<(u64, String), HashStopped<KaptoError>> {
     let _span = kapto_core::span!(
         "checksum",
         bytes = fs::metadata(path).map_or(0, |metadata| metadata.len())
     );
-    let mut file = File::open(path).map_err(Stopped::Read)?;
-    let mut hasher = Sha256::new();
-    let mut buffer = vec![0; HASH_BUFFER_BYTES];
-    let mut bytes = 0_u64;
-    loop {
-        let read = file.read(&mut buffer).map_err(Stopped::Read)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-        bytes += read as u64;
-        between().map_err(Stopped::Between)?;
-    }
-    Ok((bytes, kapto_core::hex(&hasher.finalize())))
+    digest::hash_file(path, between)
 }
 
 fn write_failed(dir: &Path, error: io::Error) -> KaptoError {

@@ -11,7 +11,8 @@
 //! never overwritten. Anyone reading the bucket treats a folder without it
 //! as not there yet.
 
-use kapto_core::{ErrorCode, KaptoError, hex};
+use kapto_core::digest::sha256;
+use kapto_core::{ErrorCode, KaptoError};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -59,13 +60,11 @@ impl UploadMarker {
         kapto_version: &str,
         uploaded_utc_ns: i64,
     ) -> Self {
-        use sha2::{Digest, Sha256};
-
         let mut files = manifest.files.clone();
         files.push(FileEntry {
             path: MANIFEST_FILE.to_owned(),
             bytes: manifest_bytes.len() as u64,
-            sha256: hex(&Sha256::digest(manifest_bytes)),
+            sha256: sha256(manifest_bytes),
         });
         files.sort_by(|a, b| a.path.cmp(&b.path));
         Self {
