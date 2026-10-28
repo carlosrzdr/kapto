@@ -72,10 +72,13 @@ or MessagePack.
 
 ## In a recording
 
-The stream's MCAP channel has message encoding `kapto.json/v1` or
-`kapto.msgpack/v1`: each message is the payload exactly as received.
-The channel's schema has the same encoding, the stream's name as its
-name, and the layout as JSON as its data:
+Each message is the payload exactly as received. A JSON stream's MCAP
+channel has MCAP's own message encoding, `json`, so other tools
+read it as it is, and no schema: the layout, as JSON, is in the
+channel's metadata under `kapto.fields`. A MessagePack stream's,
+which MCAP has no encoding for, has message encoding
+`kapto.msgpack/v1`, and a schema of the same encoding, with the
+stream's name as its name and the layout as its data:
 
 ```json
 {

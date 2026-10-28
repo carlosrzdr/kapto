@@ -405,15 +405,12 @@ fn stored_streams(recording: &Path) -> Result<Vec<StreamDeclaration>, KaptoError
         .map(|summary| summary.channel)
         .filter(|channel| !is_kapto_channel(&channel.topic))
         .filter_map(|channel| {
-            let decoder = channel.schema.as_ref().and_then(|schema| {
-                DecoderDeclaration::from_stored(
-                    &schema.name,
-                    &schema.encoding,
-                    &schema.data,
-                    &channel.metadata,
-                )?
-                .ok()
-            });
+            let decoder = DecoderDeclaration::from_stored(
+                &channel.message_encoding,
+                channel.schema(),
+                &channel.metadata,
+            )
+            .and_then(Result::ok);
             Some(StreamDeclaration {
                 id: channel.topic.parse().ok()?,
                 rate_hz: None,

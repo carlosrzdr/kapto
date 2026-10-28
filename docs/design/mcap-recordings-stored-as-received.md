@@ -23,9 +23,11 @@ lost or altered on the way to disk, it can't be recovered.
   `capture.sync_interval` (half a second by default).
 - **Payloads are stored exactly as received.** Nothing is transcoded or
   re-encoded while recording.
-  - Payloads in self-describing encodings get the matching MCAP schema
-    encoding (ROS 2 CDR, JSON; Protobuf and FlatBuffers *(planned)*), so
-    other tools can decode them directly.
+  - Payloads in self-describing encodings get the matching MCAP encoding
+    (ROS 2 CDR, JSON; Protobuf and FlatBuffers *(planned)*), so other tools
+    can decode them directly; the fields Kapto reads from them are in the
+    channel's metadata. MessagePack, which MCAP has no encoding for, is
+    stored under Kapto's own, with its layout as the schema.
   - Payloads in a plain binary layout are stored as received, with a schema
     describing the layout. Kapto's readers, exporters and Python package
     decode them.

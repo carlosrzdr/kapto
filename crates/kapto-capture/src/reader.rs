@@ -111,6 +111,21 @@ pub struct RecordedChannel {
     pub metadata: BTreeMap<String, String>,
 }
 
+impl RecordedChannel {
+    /// Its schema's name, encoding and data, if it has one, as a stored
+    /// decoder is read back from them.
+    #[must_use]
+    pub fn schema(&self) -> Option<(&str, &str, &[u8])> {
+        self.schema.as_ref().map(|schema| {
+            (
+                schema.name.as_str(),
+                schema.encoding.as_str(),
+                schema.data.as_slice(),
+            )
+        })
+    }
+}
+
 /// A schema stored in the recording.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedSchema {

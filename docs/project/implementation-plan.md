@@ -1058,19 +1058,11 @@ The other work packages wait until then.
     robot. Proposed: `--control-height` at 44 px under `@media (pointer:
     coarse)`, desktop unchanged; tried on a real tablet first, as the
     headless browser doesn't report a coarse pointer reliably.
-11. **JSON and MessagePack in other tools.** Recordings store JSON and
-    MessagePack payloads under Kapto's own encodings (`kapto.json/v1`,
-    `kapto.msgpack/v1`, with the path layout as the schema), which Foxglove
-    and the `mcap` CLI don't decode. Proposed: JSON as MCAP's `json`
-    message encoding with the layout kept in `kapto.capture`, so other
-    tools read it as it is; MessagePack has no MCAP encoding and stays
-    Kapto's. A change to the recording format, decided before the first
-    release.
-12. **Layout mistakes in the lint.** `kapto package lint` counts a mistake
+11. **Layout mistakes in the lint.** `kapto package lint` counts a mistake
     in a package's `layout.toml` (`layout.unknown_key`) as an error, while
     serve takes it as a warning and shows the layout made from the roles.
     Proposed: a warning in the lint, as Kapto can use the package.
-14. **Google Cloud Storage's conformance.** `cargo xtask storage` runs the
+12. **Google Cloud Storage's conformance.** `cargo xtask storage` runs the
     stores' conformance suite against RustFS and Azurite but not GCS:
     `object_store` uses GCS's XML API, which fake-gcs-server doesn't serve
     in parts and storage-testbench answers without an `ETag`. Taken up when

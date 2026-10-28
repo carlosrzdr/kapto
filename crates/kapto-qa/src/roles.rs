@@ -234,11 +234,9 @@ fn stream_roles(
     channel: &RecordedChannel,
     wanted: &[(Role, FieldReference)],
 ) -> Option<StreamRoles> {
-    let schema = channel.schema.as_ref()?;
     let decoder = DecoderDeclaration::from_stored(
-        &schema.name,
-        &schema.encoding,
-        &schema.data,
+        &channel.message_encoding,
+        channel.schema(),
         &channel.metadata,
     )?
     .ok()?

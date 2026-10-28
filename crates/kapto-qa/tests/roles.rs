@@ -14,8 +14,7 @@ use std::time::Duration;
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, ErrorCode, KaptoError, RecvTime, Role};
 use kapto_decode::{
-    FieldSpec, JSON_ENCODING, PathField, PathFormat, PathLayout, STRUCT_ENCODING, ScalarType,
-    StructLayout,
+    FieldSpec, PathField, PathFormat, PathLayout, STRUCT_ENCODING, ScalarType, StructLayout,
 };
 use kapto_qa::roles::read_roles;
 use kapto_testkit::TempFile;
@@ -186,15 +185,17 @@ fn a_role_a_message_lacks_has_no_row_at_its_time_and_never_a_zero() {
             PathField::new("gripper", "position[name=gripper]", ScalarType::F64),
         ],
     };
+    // As capture stores it: MCAP's JSON, its fields in the channel's metadata.
+    let stored = kapto_decode::DecoderDeclaration::Path(layout).stored("joints");
     let streams = [ChannelSpec {
         stream: 0,
         id: "joints".parse().unwrap(),
         schema: Some(ChannelSchema {
-            message_encoding: JSON_ENCODING.to_owned(),
-            name: "joints".to_owned(),
-            encoding: JSON_ENCODING.to_owned(),
-            data: layout.to_schema_json().into_bytes(),
-            metadata: BTreeMap::new(),
+            message_encoding: stored.message_encoding.to_owned(),
+            name: stored.schema_name,
+            encoding: stored.schema_encoding.to_owned(),
+            data: stored.schema_data,
+            metadata: stored.channel_metadata,
         }),
     }];
     let clock = ClockMap::new(ClockSample {

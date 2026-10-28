@@ -15,13 +15,16 @@ its publish time the time its source gave it, as the source has it:
 for a ROS 2 topic, its publisher's timestamp, as rosbag2 writes it.
 Without one, the publish time is the log time. A
 stream with a layout has it as its channel's schema ([Struct
-layout](struct-layout.md), [Layouts by path](path-layout.md)).
+layout](struct-layout.md), [Layouts by path](path-layout.md)), but
+a JSON stream, which has MCAP's own message encoding `json` and no
+schema, so other tools read it as it is: its layout is in the
+channel's metadata under `kapto.fields`.
 A stream of ROS 2 messages is stored as rosbag2 stores a topic, so
 ROS 2's tools read it: message encoding `cdr`, and a schema
 of encoding `ros2msg` named after the message type (e.g.
 `sensor_msgs/msg/JointState`) whose data is its definition as rosbag2
 writes it; the fields Kapto decodes go in the channel's metadata under
-`kapto.fields`, as a JSON stream's schema holds them. Other
+`kapto.fields`, as a JSON stream's do. Other
 streams have message encoding `kapto.raw` and no schema.
 
 ### Events: `kapto.events`

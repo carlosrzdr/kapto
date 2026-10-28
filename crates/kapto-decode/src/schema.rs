@@ -18,9 +18,9 @@
 //! `offset` are required; the others take the same defaults as in
 //! `streams.toml`.
 //!
-//! JSON and MessagePack streams are stored the same way, with encodings
-//! [`JSON_ENCODING`] and [`MSGPACK_ENCODING`] and a `path` for each field
-//! instead of `offset` and `byte_order`:
+//! MessagePack streams are stored the same way, with encoding
+//! [`MSGPACK_ENCODING`] and a `path` for each field instead of `offset` and
+//! `byte_order`:
 //!
 //! ```json
 //! {"fields": [
@@ -28,6 +28,11 @@
 //!    "count": 7, "scale": null, "unit": "rad"}
 //! ]}
 //! ```
+//!
+//! JSON streams have MCAP's own message encoding, [`JSON_ENCODING`], so
+//! other tools read them as they are, and no schema: their fields, as
+//! above, are in the channel's metadata under [`FIELDS_METADATA`], as a
+//! ROS 2 stream's are.
 //!
 //! ROS 2 streams (CDR) are stored as ROS 2's own tools store them, so they
 //! read the recording too: message encoding [`CDR_ENCODING`], and a schema
@@ -46,8 +51,9 @@ use crate::path::{PathField, PathFormat, PathLayout};
 /// The MCAP message and schema encoding of payloads with a struct layout.
 pub const STRUCT_ENCODING: &str = "kapto.struct/v1";
 
-/// The MCAP message and schema encoding of JSON payloads decoded by path.
-pub const JSON_ENCODING: &str = "kapto.json/v1";
+/// The MCAP message encoding of JSON payloads, MCAP's own: stored without a
+/// schema, their fields in the channel's metadata.
+pub const JSON_ENCODING: &str = "json";
 
 /// The MCAP message and schema encoding of MessagePack payloads decoded by
 /// path.
@@ -60,7 +66,8 @@ pub const CDR_ENCODING: &str = "cdr";
 /// it.
 pub const ROS2MSG_ENCODING: &str = "ros2msg";
 
-/// The channel metadata key holding a ROS 2 stream's fields.
+/// The channel metadata key holding the fields of a stream whose schema
+/// isn't Kapto's: a ROS 2 stream's, or a JSON stream's, which has none.
 pub const FIELDS_METADATA: &str = "kapto.fields";
 
 /// The channel metadata key holding the ROS 2 topic a stream was received
@@ -198,7 +205,7 @@ impl StructLayout {
 }
 
 impl PathFormat {
-    /// The MCAP encoding of payloads in this format.
+    /// The MCAP message encoding of payloads in this format.
     #[must_use]
     pub const fn encoding(self) -> &'static str {
         match self {

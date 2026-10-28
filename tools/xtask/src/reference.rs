@@ -556,13 +556,16 @@ fn recording_channels() -> String {
          for a ROS 2 topic, its publisher's timestamp, as rosbag2 writes it.\n\
          Without one, the publish time is the log time. A\n\
          stream with a layout has it as its channel's schema ([Struct\n\
-         layout](struct-layout.md), [Layouts by path](path-layout.md)).\n\
+         layout](struct-layout.md), [Layouts by path](path-layout.md)), but\n\
+         a JSON stream, which has MCAP's own message encoding `json` and no\n\
+         schema, so other tools read it as it is: its layout is in the\n\
+         channel's metadata under `{FIELDS_METADATA}`.\n\
          A stream of ROS 2 messages is stored as rosbag2 stores a topic, so\n\
          ROS 2's tools read it: message encoding `{CDR_ENCODING}`, and a schema\n\
          of encoding `{ROS2MSG_ENCODING}` named after the message type (e.g.\n\
          `sensor_msgs/msg/JointState`) whose data is its definition as rosbag2\n\
          writes it; the fields Kapto decodes go in the channel's metadata under\n\
-         `{FIELDS_METADATA}`, as a JSON stream's schema holds them. Other\n\
+         `{FIELDS_METADATA}`, as a JSON stream's do. Other\n\
          streams have message encoding `{RAW_ENCODING}` and no schema.\n\n"
     )
 }
@@ -866,7 +869,9 @@ fn struct_layout() -> String {
 
 fn path_layout() -> String {
     use kapto_decode::path::CONVERSIONS;
-    use kapto_decode::{JSON_ENCODING, MSGPACK_ENCODING, PathField, PathLayout, ScalarType};
+    use kapto_decode::{
+        FIELDS_METADATA, JSON_ENCODING, MSGPACK_ENCODING, PathField, PathLayout, ScalarType,
+    };
 
     let example = PathLayout {
         format: kapto_decode::PathFormat::Json,
@@ -942,10 +947,13 @@ fn path_layout() -> String {
          recorded exactly as it arrived. So is a message that isn't valid JSON\n\
          or MessagePack.\n\n\
          ## In a recording\n\n\
-         The stream's MCAP channel has message encoding `{JSON_ENCODING}` or\n\
-         `{MSGPACK_ENCODING}`: each message is the payload exactly as received.\n\
-         The channel's schema has the same encoding, the stream's name as its\n\
-         name, and the layout as JSON as its data:\n\n\
+         Each message is the payload exactly as received. A JSON stream's MCAP\n\
+         channel has MCAP's own message encoding, `{JSON_ENCODING}`, so other tools\n\
+         read it as it is, and no schema: the layout, as JSON, is in the\n\
+         channel's metadata under `{FIELDS_METADATA}`. A MessagePack stream's,\n\
+         which MCAP has no encoding for, has message encoding\n\
+         `{MSGPACK_ENCODING}`, and a schema of the same encoding, with the\n\
+         stream's name as its name and the layout as its data:\n\n\
          ```json\n{json}\n```\n\n\
          Every key is always written. A reader requires `name`, `type` and\n\
          `path`; `count` defaults to 1, and `scale` and `unit` to none. The\n\

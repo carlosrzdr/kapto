@@ -270,14 +270,11 @@ impl View {
     /// The view for `channel`; a stored layout that can't be used is
     /// reported on standard error and the stream shown raw.
     fn of(channel: &RecordedChannel) -> Self {
-        let Some(declaration) = channel.schema.as_ref().and_then(|schema| {
-            DecoderDeclaration::from_stored(
-                &schema.name,
-                &schema.encoding,
-                &schema.data,
-                &channel.metadata,
-            )
-        }) else {
+        let Some(declaration) = DecoderDeclaration::from_stored(
+            &channel.message_encoding,
+            channel.schema(),
+            &channel.metadata,
+        ) else {
             return Self::Raw;
         };
         let decoder = declaration.and_then(|declaration| {

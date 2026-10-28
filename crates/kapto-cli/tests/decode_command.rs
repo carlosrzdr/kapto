@@ -271,10 +271,21 @@ fn record_by_path(dir: &Path) -> PathBuf {
 fn json_and_msgpack_recordings_decode_by_their_stored_paths() {
     let dir = TempDir::new("by-path");
     let path = record_by_path(&dir.0);
-    for (stream, encoding) in [
-        ("json_arm", "kapto.json/v1"),
-        ("msgpack_arm", "kapto.msgpack/v1"),
-    ] {
+    // JSON as MCAP's own, which other tools read, with no schema; its
+    // fields beside it in the channel's metadata.
+    let bytes = std::fs::read(&path).unwrap();
+    let summary = mcap::Summary::read(&bytes).unwrap().unwrap();
+    let json = summary
+        .channels
+        .values()
+        .find(|channel| channel.topic == "json_arm")
+        .unwrap();
+    assert_eq!(
+        (json.message_encoding.as_str(), json.schema.is_none()),
+        ("json", true)
+    );
+    assert!(json.metadata.contains_key("kapto.fields"), "{json:?}");
+    for (stream, encoding) in [("json_arm", "json"), ("msgpack_arm", "kapto.msgpack/v1")] {
         let output = kapto(&[
             "decode",
             path.to_str().unwrap(),

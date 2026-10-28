@@ -120,7 +120,9 @@ pub struct ChannelSchema {
     pub message_encoding: String,
     /// The schema's name.
     pub name: String,
-    /// The schema's encoding: the format of `data`.
+    /// The schema's encoding: the format of `data`. Empty for none: the
+    /// channel is stored without a schema (MCAP's schema 0), its payloads
+    /// describing themselves, as JSON's do.
     pub encoding: String,
     /// The schema itself.
     pub data: Vec<u8>,
@@ -357,6 +359,12 @@ impl Recording {
         for spec in streams {
             // Schema 0 means "no schema" in MCAP.
             let added = match &spec.schema {
+                Some(schema) if schema.encoding.is_empty() => mcap.add_channel(
+                    0,
+                    spec.id.as_str(),
+                    &schema.message_encoding,
+                    &schema.metadata,
+                ),
                 Some(schema) => mcap
                     .add_schema(&schema.name, &schema.encoding, &schema.data)
                     .and_then(|schema_id| {
