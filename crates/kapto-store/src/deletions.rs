@@ -48,9 +48,14 @@ pub enum DeletionReason {
     /// `upload.delete_local = "when_disk_low"`: the disk ran low, and it was
     /// the oldest verified on enough destinations.
     DiskLow,
-    /// Deleted by hand, and emptied from the bin: after `bin.keep_days`,
-    /// as the disk ran low, or by hand.
+    /// Deleted by hand, and the bin emptied by hand.
     ByHand,
+    /// Deleted by hand, and emptied from the bin once in it for
+    /// `bin.keep_days`.
+    BinKeepDays,
+    /// Deleted by hand, and emptied from the bin sooner, the disk running
+    /// low.
+    BinDiskLow,
 }
 
 impl DeletionReason {
@@ -61,13 +66,21 @@ impl DeletionReason {
             Self::AfterUpload => "after_upload",
             Self::DiskLow => "disk_low",
             Self::ByHand => "by_hand",
+            Self::BinKeepDays => "bin_keep_days",
+            Self::BinDiskLow => "bin_disk_low",
         }
     }
 
-    fn parse(text: &str) -> Option<Self> {
-        [Self::AfterUpload, Self::DiskLow, Self::ByHand]
-            .into_iter()
-            .find(|reason| reason.as_str() == text)
+    pub(crate) fn parse(text: &str) -> Option<Self> {
+        [
+            Self::AfterUpload,
+            Self::DiskLow,
+            Self::ByHand,
+            Self::BinKeepDays,
+            Self::BinDiskLow,
+        ]
+        .into_iter()
+        .find(|reason| reason.as_str() == text)
     }
 }
 

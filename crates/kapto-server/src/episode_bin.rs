@@ -59,6 +59,7 @@ pub fn put_in_bin(
         episode: id.to_owned(),
         binned_utc_ns: now_utc_ns,
         from: from.to_owned(),
+        emptying: None,
     };
     if let Err(error) = store.record_binned(binned.clone()) {
         // Not recorded: as if never deleted.
@@ -117,6 +118,7 @@ pub fn reconcile(data_dir: &Path, store: &Writer, now_utc_ns: i64) -> Result<(),
                 episode: episode.clone(),
                 binned_utc_ns: now_utc_ns,
                 from: FOUND_AT_START.to_owned(),
+                emptying: None,
             })?;
         }
     }
@@ -148,7 +150,7 @@ pub fn queue_emptying(store: &Writer, bin: &Bin, now_utc_ns: i64) -> Result<(), 
         {
             deleting = true;
         } else if now_utc_ns.saturating_sub(binned.binned_utc_ns) >= keep_ns {
-            store.enqueue_again(DELETE, &binned.episode)?;
+            store.enqueue_emptying(&binned.episode, DeletionReason::BinKeepDays)?;
             deleting = true;
         }
     }
@@ -157,7 +159,7 @@ pub fn queue_emptying(store: &Writer, bin: &Bin, now_utc_ns: i64) -> Result<(), 
         && !deleting
         && let Some(oldest) = in_bin.first()
     {
-        store.enqueue_again(DELETE, &oldest.episode)?;
+        store.enqueue_emptying(&oldest.episode, DeletionReason::BinDiskLow)?;
     }
     Ok(())
 }
@@ -171,7 +173,7 @@ pub fn queue_emptying(store: &Writer, bin: &Bin, now_utc_ns: i64) -> Result<(), 
 pub fn empty(store: &Writer) -> Result<usize, KaptoError> {
     let in_bin = store.reader()?.bin()?;
     for binned in &in_bin {
-        store.enqueue_again(DELETE, &binned.episode)?;
+        store.enqueue_emptying(&binned.episode, DeletionReason::ByHand)?;
     }
     Ok(in_bin.len())
 }
@@ -190,7 +192,8 @@ pub fn may_empty(store: &Writer, episode: &str, job: JobId) -> Result<bool, Kapt
         .any(|other| other.id != job && other.state == JobState::Running))
 }
 
-/// Records `episode`, emptied from the bin, as deleted here by hand, with
+/// Records `episode`, emptied from the bin, as deleted here by hand and
+/// emptied for the reason noted as its deletion was queued, with
 /// `summary`, its `episode.json`, and the copies of it uploaded, if any;
 /// then it is no longer in the bin, and the jobs it had waiting end.
 ///
@@ -201,7 +204,13 @@ pub fn record_emptied(store: &Writer, episode: &str, summary: String) -> Result<
     store.record_deletion(Deletion {
         episode: episode.to_owned(),
         deleted_utc_ns: 0,
-        reason: DeletionReason::ByHand,
+        // Every emptying notes its reason; by hand if none was, as its
+        // deletion can only have been asked for.
+        reason: store
+            .reader()?
+            .binned(episode)?
+            .and_then(|binned| binned.emptying)
+            .unwrap_or(DeletionReason::ByHand),
         deleted_by: "worker".to_owned(),
         copies: retention::copies(store, episode)?,
         summary,

@@ -123,6 +123,25 @@ describe("EpisodeUploads", () => {
     );
   });
 
+  it("says an episode deleted by hand was emptied from the bin after its days there", () => {
+    render(EpisodeUploads, {
+      uploads: {
+        stored_here: false,
+        deletion: {
+          deleted_utc_ns: Date.parse("2026-03-25T11:00:00") * 1e6,
+          reason: "bin_keep_days",
+          deleted_by: "worker",
+          destinations: ["archive"],
+        },
+        uploads: [uploaded],
+      },
+      destinations,
+    });
+    expect(screen.getByText(/^Stored only remotely/).textContent).toContain(
+      "by hand, after its days in the bin, with verified copies",
+    );
+  });
+
   it("says when an episode isn't uploaded anywhere", () => {
     render(EpisodeUploads, { uploads: { stored_here: true, uploads: [] }, destinations });
     expect(screen.getByText("Not uploaded anywhere.")).toBeTruthy();

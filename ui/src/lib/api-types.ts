@@ -183,7 +183,12 @@ export interface EpisodeDeletion {
   deleted_utc_ns: number;
   /** Each destination holding a verified copy, by name. */
   destinations: string[];
-  /** Why: `after_upload` or `disk_low`. */
+  /**
+   * Why: `after_upload` or `disk_low` by `upload.delete_local`; or
+   * deleted by hand and emptied from the bin by hand (`by_hand`), after
+   * `bin.keep_days` (`bin_keep_days`) or as the disk ran low
+   * (`bin_disk_low`).
+   */
   reason: string;
 }
 

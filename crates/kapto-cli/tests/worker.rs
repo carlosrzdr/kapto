@@ -1745,6 +1745,7 @@ fn an_episode_in_the_bin_past_its_days_is_deleted_from_there_with_no_upload_conf
             episode: episode.to_owned(),
             binned_utc_ns: kapto_core::clock::utc_now_ns() - 8 * 86_400_000_000_000,
             from: "web UI".to_owned(),
+            emptying: None,
         })
         .unwrap();
     let serve = JobServer::listen(&data.join(JOB_SOCKET), store.clone()).unwrap();
@@ -1772,7 +1773,7 @@ fn an_episode_in_the_bin_past_its_days_is_deleted_from_there_with_no_upload_conf
     let reader = store.reader().unwrap();
     assert_eq!(
         reader.deletion(episode).unwrap().unwrap().reason,
-        DeletionReason::ByHand
+        DeletionReason::BinKeepDays
     );
     assert_eq!(reader.binned(episode).unwrap(), None);
     assert!(!data.join(format!(".deleting-{episode}")).exists());

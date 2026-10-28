@@ -16,6 +16,9 @@
   const reasons: Record<string, string> = {
     after_upload: "once uploaded",
     disk_low: "the disk ran low",
+    by_hand: "by hand",
+    bin_keep_days: "by hand, after its days in the bin",
+    bin_disk_low: "by hand, out of the bin early as the disk ran low",
   };
 
   /**

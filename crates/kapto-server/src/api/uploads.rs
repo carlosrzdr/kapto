@@ -140,7 +140,10 @@ pub struct UploadedFile {
 pub struct EpisodeDeletion {
     /// When, in UTC nanoseconds since the Unix epoch.
     pub deleted_utc_ns: i64,
-    /// Why: `after_upload` or `disk_low`.
+    /// Why: `after_upload` or `disk_low` by `upload.delete_local`; or
+    /// deleted by hand and emptied from the bin by hand (`by_hand`), after
+    /// `bin.keep_days` (`bin_keep_days`) or as the disk ran low
+    /// (`bin_disk_low`).
     pub reason: String,
     /// What deleted it, e.g. `worker`.
     pub deleted_by: String,

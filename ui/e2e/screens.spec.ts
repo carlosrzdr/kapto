@@ -948,3 +948,37 @@ test("a screenshot of an episode's retry refused, with why and what to do", asyn
   await shot(summary, "episode-retry-refused");
   nothingLeft();
 });
+
+test("a screenshot of an episode stored only remotely, emptied from the bin after its days there", async ({ page }) => {
+  test.setTimeout(120_000);
+  const nothingLeft = await open(page);
+  await viewer(page, false);
+  await page.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText(/^Recording ·/)).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2_000);
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Live, not recording")).toBeVisible();
+  // As the API says of an episode deleted by hand, kept in the bin for
+  // `bin.keep_days`, then emptied from it once uploaded.
+  await page.route("**/api/episodes/*/uploads", (route) =>
+    route.fulfill({
+      json: {
+        stored_here: false,
+        deletion: {
+          deleted_utc_ns: Date.parse("2026-03-25T11:00:00") * 1e6,
+          reason: "bin_keep_days",
+          deleted_by: "worker",
+          destinations: ["nas"],
+        },
+        uploads: [],
+      },
+    }),
+  );
+  await tab(page, /^Episodes/);
+  const episode = page.getByRole("listitem").filter({ has: page.getByTitle("Show this episode in full") }).first();
+  await episode.getByTitle("Show this episode in full").click();
+  const remote = page.getByText(/^Stored only remotely/);
+  await expect(remote).toBeVisible({ timeout: 60_000 });
+  await shot(remote, "episode-emptied-from-bin");
+  nothingLeft();
+});

@@ -735,12 +735,13 @@ fn binned(store: &Writer, episode: &str, days_ago: i64) {
             episode: episode.to_owned(),
             binned_utc_ns: utc_now_ns() - days_ago * 86_400_000_000_000,
             from: "web UI".to_owned(),
+            emptying: None,
         })
         .unwrap();
 }
 
 #[test]
-fn an_episode_in_the_bin_longer_than_it_keeps_one_is_emptied_without_any_upload_recorded_by_hand() {
+fn an_episode_in_the_bin_longer_than_it_keeps_one_is_emptied_without_any_upload_recorded_as_such() {
     let (store, _server, mut worker) = binning("bin-kept-days", 0);
     binned(&store, FIRST, 8);
     binned(&store, SECOND, 0);
@@ -754,7 +755,7 @@ fn an_episode_in_the_bin_longer_than_it_keeps_one_is_emptied_without_any_upload_
     let deletion = reader.deletion(FIRST).unwrap().unwrap();
     assert_eq!(
         (deletion.reason, deletion.copies.len()),
-        (DeletionReason::ByHand, 0)
+        (DeletionReason::BinKeepDays, 0)
     );
     assert_eq!(reader.binned(FIRST).unwrap(), None);
     // What it had waiting ended with it; the other stays in the bin.
@@ -775,6 +776,18 @@ fn while_the_disk_is_low_the_episode_longest_in_the_bin_goes_first() {
     assert_eq!(job["episode"], SECOND, "{job}");
     // One at a time: no more go than the room needs.
     assert_eq!(worker.ask(NEXT_DELETE)["job"], Value::Null);
+    let deleting = json!({"request": "deleting", "episode": SECOND, "summary": "{}"});
+    assert_eq!(worker.ask(&deleting.to_string())["response"], "saved");
+    assert_eq!(
+        store
+            .reader()
+            .unwrap()
+            .deletion(SECOND)
+            .unwrap()
+            .unwrap()
+            .reason,
+        DeletionReason::BinDiskLow
+    );
 }
 
 #[test]

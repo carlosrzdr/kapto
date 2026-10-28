@@ -1032,5 +1032,10 @@ async fn emptying_the_bin_queues_every_episode_in_it_to_be_deleted_for_good() {
     let reader = state(&folder).store.reader().unwrap();
     let deleting = reader.job("delete", one).unwrap().unwrap();
     assert_eq!(deleting.state, kapto_store::JobState::Queued);
+    assert_eq!(
+        reader.binned(one).unwrap().unwrap().emptying,
+        Some(kapto_store::DeletionReason::ByHand),
+        "recorded, once deleted, as emptied by hand"
+    );
     assert_eq!(reader.job("delete", two).unwrap(), None);
 }

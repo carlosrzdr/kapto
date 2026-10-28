@@ -2775,7 +2775,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why: `after_upload` or `disk_low`."
+            "description": "Why: `after_upload` or `disk_low` by `upload.delete_local`; or\ndeleted by hand and emptied from the bin by hand (`by_hand`), after\n`bin.keep_days` (`bin_keep_days`) or as the disk ran low\n(`bin_disk_low`)."
           }
         }
       },

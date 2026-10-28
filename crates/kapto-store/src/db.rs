@@ -22,7 +22,7 @@ use kapto_core::{EpisodeId, ErrorCode, KaptoError};
 use rusqlite::{Connection, OpenFlags, Transaction, params};
 
 use crate::binned::{self, BIN_DIR, Binned};
-use crate::deletions::{self, Deletion};
+use crate::deletions::{self, Deletion, DeletionReason};
 use crate::episode::{Episode, OperationMode, PackageIdentity, Recovered};
 use crate::events::Event;
 use crate::indexed_events;
@@ -196,6 +196,8 @@ enum Command {
     Enqueue(String, String, Reply<JobId>),
     /// Queue a job of a kind for an episode again once it ended.
     EnqueueAgain(String, String, Reply<Job>),
+    /// Queue an episode's deletion from the bin again, noting why.
+    Empty(String, DeletionReason, Reply<Job>),
     /// Start the oldest queued job.
     Claim(Kinds, Reply<Option<Job>>),
     /// End a running job, failed or not.
@@ -376,6 +378,22 @@ impl Writer {
     pub fn enqueue_again(&self, kind: &str, episode: &str) -> Result<Job, KaptoError> {
         let (kind, episode) = (kind.to_owned(), episode.to_owned());
         self.ask(|reply| Command::EnqueueAgain(kind, episode, reply))
+    }
+
+    /// Queues the deletion of `episode`, in the bin, as
+    /// [`Writer::enqueue_again`] does, noting that it is emptied from the
+    /// bin for `reason`, which its deletion is recorded with.
+    ///
+    /// # Errors
+    ///
+    /// `store.query_failed` if writing failed.
+    pub fn enqueue_emptying(
+        &self,
+        episode: &str,
+        reason: DeletionReason,
+    ) -> Result<Job, KaptoError> {
+        let episode = episode.to_owned();
+        self.ask(|reply| Command::Empty(episode, reason, reply))
     }
 
     /// Starts the oldest queued job and returns it, or `None` if no job is
@@ -582,6 +600,9 @@ fn serve(mut connection: Connection, commands: &mpsc::Receiver<Command>) {
                 let _ = reply.send(write(connection, |tx| {
                     jobs::enqueue_again(tx, &kind, &episode, now)
                 }));
+            }
+            Command::Empty(id, why, reply) => {
+                let _ = reply.send(write(connection, |tx| binned::empty(tx, &id, why, now)));
             }
             Command::Claim(kinds, reply) => {
                 let _ = reply.send(write(connection, |tx| jobs::claim(tx, &kinds, now)));
@@ -1364,6 +1385,38 @@ mod tests {
     }
 
     #[test]
+    fn an_episode_emptied_from_the_bin_says_why_and_its_deletion_is_queued() {
+        let dir = TempDir::new("emptying");
+        let writer = Writer::open(&dir.database()).unwrap();
+        writer.index(episode(NEWER, false)).unwrap();
+        writer
+            .record_binned(Binned {
+                episode: NEWER.to_owned(),
+                binned_utc_ns: 7,
+                from: "web UI".to_owned(),
+                emptying: None,
+            })
+            .unwrap();
+        let job = writer
+            .enqueue_emptying(NEWER, DeletionReason::BinKeepDays)
+            .unwrap();
+        assert_eq!(
+            (job.kind.as_str(), job.state),
+            (jobs::DELETE, JobState::Queued)
+        );
+        assert_eq!(
+            writer
+                .reader()
+                .unwrap()
+                .binned(NEWER)
+                .unwrap()
+                .unwrap()
+                .emptying,
+            Some(DeletionReason::BinKeepDays)
+        );
+    }
+
+    #[test]
     fn an_episode_in_the_bin_is_listed_only_with_it_and_its_jobs_wait_but_its_deletion() {
         let dir = TempDir::new("bin");
         let writer = Writer::open(&dir.database()).unwrap();
@@ -1377,6 +1430,7 @@ mod tests {
                 episode: NEWER.to_owned(),
                 binned_utc_ns: 7,
                 from: "web UI".to_owned(),
+                emptying: None,
             })
             .unwrap();
         let reader = writer.reader().unwrap();
@@ -1807,7 +1861,7 @@ mod tests {
 
     #[test]
     fn an_episode_deleted_here_stays_in_the_index_from_its_summary_with_its_audit_entry() {
-        use crate::deletions::{Deletion, DeletionReason, RemoteCopy};
+        use crate::deletions::{Deletion, RemoteCopy};
 
         let dir = TempDir::new("deleted");
         let writer = Writer::open(&dir.database()).unwrap();
