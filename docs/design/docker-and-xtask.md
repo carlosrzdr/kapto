@@ -20,8 +20,12 @@ with arguments, and to fail with a clear reason.
   (`docker/Dockerfile`) has a stage per toolchain: the UI in a pinned Node
   image, the engine in a pinned Rust image, the ROS 2 build on a pinned ROS
   2 base, and the stages tools need (`fuzz`, `profiler`). `docker compose
-  build` builds both images, `kapto` and `kapto-ros2`, from it. Every base
-  image is pinned.
+  build` builds both images, `kapto` and `kapto-ros2`, from it. A tool
+  that only runs, as it comes, is run from its own image, pinned in the
+  `cargo xtask` command that runs it: Playwright for the UI's flows,
+  oasdiff for the API's changes, ROS 2 and buf for the golden files; the
+  UI's tasks run the Node image the Dockerfile pins, without a stage of
+  their own. Every image is pinned.
 - **Node.js runs only in Docker.** Building, checking and testing the UI,
   and its flows in a browser, run in containers, so a contributor working
   on Rust needs no Node.js, and one working on the UI needs no particular

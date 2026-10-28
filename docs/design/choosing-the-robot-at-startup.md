@@ -21,8 +21,8 @@ one with `config.robot_ambiguous`:
   folder under the packages folder is found at startup. A folder that is a
   ROS description package, with one `.urdf` (in its `urdf/` folder or at its
   top) but no `package.toml`, is made into a Kapto package on the data
-  volume, as `--urdf` makes one, and is named by its folder's name; its
-  meshes are found beside it and among the packages next to it. A xacro
+  volume, as `--urdf` makes one, and is named, as that one is, after the
+  URDF's robot; its meshes are found beside it and among the packages next to it. A xacro
   description is made into one *(planned)*; until then `kapto package
   import` expands it.
 - **A URDF**: `--urdf` or `KAPTO_URDF`, with meshes found beside it or
@@ -31,7 +31,10 @@ one with `config.robot_ambiguous`:
 - **The three files**, as before.
 
 With none given, the one package or description in the packages folder is
-used if there is exactly one. A package Kapto made from a description
+used if there is exactly one. With none there, serve reports
+`package.not_found`; with several, `config.robot_ambiguous`, naming them.
+Either way it runs without a robot, its report saying why, as for an
+invalid one. A package Kapto made from a description
 isn't one more to choose from, so the data volume can hold the packages
 folder.
 

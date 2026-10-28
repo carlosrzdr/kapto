@@ -49,8 +49,9 @@ Kapto subscribes to ROS 2 topics through rcl, with `r2r`, behind the cargo
 feature `ros2` of `kapto-transport` (and `kapto-cli`, which passes it on):
 
 - **`r2r` lists the topics** and their types (`kapto topics`,
-  `get_topic_names_and_types`); its build generates no message types Kapto
-  doesn't use (`IDL_PACKAGE_FILTER`). Its node keeps its rcl handles to itself, so
+  `get_topic_names_and_types`); its build generates Rust types only for
+  the few message packages the synthetic robot publishes, which Kapto
+  itself never uses (`IDL_PACKAGE_FILTER`). Its node keeps its rcl handles to itself, so
   Kapto can't take messages from `r2r`'s subscriptions; and `r2r`
   subscribes, even to raw messages, only to types it generated code for
   when it was built, which a robot's own message types never are. Kapto
@@ -71,11 +72,13 @@ feature `ros2` of `kapto-transport` (and `kapto-cli`, which passes it on):
   per message in Kapto's code; rcl and the middleware below it manage their
   own memory. The calls are `unsafe`, in one module that allows it, each
   with its `// SAFETY:` reason.
-- **`r2r` and Kapto's nodes never share a process.** `r2r` sets up
-  ROS 2's logging for the whole process when its context starts, and a node
-  of Kapto's own starting at the same time in another thread crashed Fast
-  DDS. Listing topics is a command of its own, through `r2r`, and the
-  capture process uses only Kapto's own rcl nodes.
+- **`r2r` and Kapto's nodes never start at the same time.** `r2r` sets
+  up ROS 2's logging for the whole process when its context starts, and a
+  node of Kapto's own starting at the same time in another thread crashed
+  Fast DDS. The capture process uses only Kapto's own rcl nodes. Listing
+  topics is a command of its own, through `r2r`; with `--streams` it then
+  opens a node of Kapto's own in the same process, once the listing is
+  done, to count each topic's messages for their rates.
 - **The transport is a `Transport` like UDP's**, on a capture thread of its
   own: the small topics together on one node, `kapto`, read by
   `cap-rx-ros2`; each large topic (a camera) on a node of its own,
@@ -122,10 +125,14 @@ feature `ros2` of `kapto-transport` (and `kapto-cli`, which passes it on):
 - **Building with the feature needs ROS 2**, so it is built and checked only
   in Docker, on the ROS 2 base image. The checks on the host (`cargo xtask
   ci`) don't use `--all-features`, which would need ROS 2 there, and name
-  the other features instead; a `cargo xtask` command checks, lints and tests
-  the feature in the ROS 2 image, and the image build runs it.
+  the other features instead; a `cargo xtask` command (`ros2`) checks,
+  lints and tests the feature in the ROS 2 image, which the image's own
+  build only builds.
 - **Kapto has `unsafe` code of its own**, small and in one module:
-  taking a message, the message info and the wait set. It is reviewed by a
+  taking a message, the message info and the wait set, and loading each
+  type's support library (`dlopen`). A node is torn down in a few lines
+  of C++ (`teardown.cpp`, built with the crate), so an exception the
+  middleware throws stops there instead of aborting Kapto. It is reviewed by a
   second person, as every `unsafe` block is; Miri can't run it, as it calls
   C, so the transport's tests run against real ROS 2 nodes in the image.
 - **Every message type a topic is subscribed with must be installed where

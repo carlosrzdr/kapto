@@ -20,13 +20,14 @@ binary:
 
 | Process | Does | Runs as |
 |---|---|---|
-| server | Supervises the others; API and web UI; the only writer of the runtime database | async, small runtime |
+| server | Supervises the others; API and web UI; the only writer of the runtime database | the API and web UI on a small async runtime (`srv-api`); threads for the rest: one per supervised process (`srv-<process>`), the database's writer (`srv-db`), the episode index (`srv-index`), the worker's jobs (`srv-jobs`, `srv-jobs-<n>`), and watching capture and the system (`srv-watch`, `srv-stats`, `srv-announce`, `srv-status`) |
 | capture | Receives, timestamps and records data | normal priority (real-time when configured *(planned)*): a receiver per input (`cap-rx-*`), the writer (`cap-writer`), the live view's tap (`cap-tap`), control (`cap-control`, `cap-control-tell`, one `cap-control-conn` per connection), pre-flight (`cap-preflight`, `cap-preflight-router`) and recovery after a crash (`cap-recover`); at low priority, `cap-hash` hashing the recording as it is written and `cap-finalise` closing each episode as the next phase runs |
-| viewer bridge | Turns a lossy copy of live data into the web UI's live view | threads, slightly lowered priority |
-| worker | Checks, statistics, relevance selection, labelling, export, upload | low priority; one thread for CPU work (`wrk-cpu-0`), taking jobs one at a time, and a small async runtime for uploads |
+| viewer bridge | Turns a lossy copy of live data into the web UI's live view | threads, slightly lowered priority: the stream to the pages (`viz-stream`, one `viz-stream-page` per page), the cameras' pictures (`viz-cameras`), capture's announcements (`viz-marks`) and its timer (`viz-timer`) |
+| worker | Checks, statistics, relevance selection, labelling, export, upload | low priority; one thread for CPU work (`wrk-cpu-0`), doing jobs one at a time as `wrk-sched` takes them, one taking uploads (`wrk-upload`) with a small async runtime for their requests (`wrk-upload-io`), and one watching whether capture is recording (`wrk-watch`) |
 
-- The server restarts the viewer bridge and the worker if they crash. It never
-  restarts capture during a recording. If the server dies, or hangs and
+- The server starts capture, the viewer bridge and the worker again
+  whenever one exits, after a delay that doubles with each quick failure.
+  It never restarts capture during a recording. If the server dies, or hangs and
   stops giving capture its sign of life, capture keeps recording and
   finishes the current episode. A server that died is then not waited for:
   every process ends once the server that started it has gone and it has
@@ -34,8 +35,9 @@ binary:
   next server.
 - Control messages travel over Unix sockets. Capture answers at most
   `capture.control_max_connections` control connections at once, 16 by
-  default, each on a thread of its own: only the server and the command
-  line connect, and the bound keeps capture's declared memory finite. Live
+  default, each on a thread of its own: only the server, the worker
+  (`wrk-watch`), the viewer bridge (`viz-marks`) and the command line
+  connect, and the bound keeps capture's declared memory finite. Live
   data reaches the viewer
   bridge over non-blocking datagrams that are dropped, and counted, when the
   reader is slow, so a slow reader can never slow capture. The worker reads
@@ -46,8 +48,9 @@ binary:
 ## Consequences
 
 - A crash or hang outside capture can't stop a recording.
-- Heavy work can't take CPU from capture: it runs at low priority and pauses
-  while an episode is recording.
+- Heavy work can't take CPU from capture: it runs at low priority and, by
+  default, pauses while an episode is recording (`worker.pause_while_recording`
+  and `upload.pause_while_recording` let it run on, still at low priority).
 - Capture code stays plain and synchronous; the crates it uses never depend
   on an async runtime.
 - Communication between processes needs a small, versioned message protocol.

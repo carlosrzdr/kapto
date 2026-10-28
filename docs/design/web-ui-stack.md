@@ -36,7 +36,10 @@ fail in odd ways.
 - **Interactive controls are Bits UI's**, headless components that bring
   the behaviour and none of the look: selects, popovers, dialogs, toggles,
   menus and tooltips that say more than a name, with their keyboard use,
-  focus and roles for screen readers. Folds are the browser's own
+  focus and roles for screen readers. The timeline's marks are the one
+  exception: their tooltip is the page's own, one `role="tooltip"` shared
+  by every mark in the strip and placed from script over the one pointed
+  at. Folds are the browser's own
   `<details>`, and a button or value that only needs naming is named by
   its `title`: both come with keyboard use and roles already. Each is styled with the tokens of `ui/src/app.css`, so the
   page keeps one look of its own, and works under the content policy as it

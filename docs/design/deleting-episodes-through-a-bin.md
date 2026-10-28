@@ -62,7 +62,9 @@ back.**
   whether or not any upload destination is configured.
 - **A crash** between renaming into the bin and recording it leaves a
   folder in `.bin` that `kapto.db` doesn't know: serve records it as put in
-  the bin when it next starts, so nothing in `.bin` is ever forgotten.
+  the bin when it next starts, so nothing in `.bin` is ever forgotten; and
+  a record whose folder is no longer in `.bin` is dropped, so the bin
+  lists only what can be put back.
 
 ## Consequences
 
