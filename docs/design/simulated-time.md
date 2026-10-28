@@ -73,7 +73,8 @@ simulation was paused or waiting to be stepped; so it was too where its
 clock fell silent for many times longer than it usually waits between
 messages and came back no more than a tick on, as a simulation that
 publishes its clock only while it plays does when paused. Where it goes
-back by more than a tick, the simulation was reset: the mapping starts a
+back by more than a tick, the largest step forward it has taken since its
+last reset, the simulation was reset: the mapping starts a
 new segment there, rather than calling the clock broken; a smaller step
 back is a message out of order, left out. The mapping is worked
 out once, by the worker once the episode is finalised; a replay uses what
@@ -112,7 +113,8 @@ window's start and end. A silence's missing messages are its periods
 scaled by the simulated time that passed over the real time it lasted, so
 a paused simulation's are none, and across a reset, where simulated time
 went back, they count in real time. Pre-flight counts each stream's
-messages per simulated second of its window. Without the live view
+messages per simulated second of its window, or per real second if no
+simulated time passed in it, the simulation paused throughout. Without the live view
 nothing decodes the clock, and both count in real time as for any robot.
 
 **Replay can play at the simulation's pace.** A replay of an episode with

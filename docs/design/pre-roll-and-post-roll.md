@@ -30,9 +30,10 @@ What else holds:
 ## Approach
 
 **Pre-roll.** A stream may keep its last seconds before Start:
-`pre_roll_s` on the stream in `streams.toml`, 0 by default and at most
-60. Capture sets aside, when it starts, a ring of bytes per such stream
-that declares its rate (`rate_hz`): room for a quarter more messages than
+`pre_roll_s` on the stream in `streams.toml`, none unless given, then
+above 0 and at most 60, and only on a stream that declares its rate
+(`rate_hz`): one without is refused, as its ring is sized by it. Capture
+sets aside, when it starts, a ring of bytes per such stream: room for a quarter more messages than
 its rate times its seconds, and 8 more, for a rate that wavers, each its
 largest message, capped at
 `capture.pre_roll_max` (a deployment key, 64 MiB by default), and says
@@ -40,8 +41,8 @@ the total it set aside. The writer thread copies each message of the
 stream into the ring as it takes the batch, between episodes and during
 them alike, the oldest giving way: what the ring holds is the stream's
 newest messages, as many seconds of them as fit. Messages are held with
-their payload, receive time, source time and publisher's count, as
-received.
+their payload, receive time and source time, as received, and the loss
+found before them, so it is counted in the episode they start.
 
 When an episode starts, the writer writes each stream's held messages
 from `pre_roll_s` before Start onwards, first, each at its own receive
@@ -60,13 +61,15 @@ looks empty at its beginning. An episode without any pre-roll starts
 when recording begins, as before, and sets nothing aside.
 
 **Post-roll.** A stream may go on being recorded after Stop:
-`post_roll_s` on the stream, 0 by default. At Stop, the streams without
+`post_roll_s` on the stream, none unless given, then above 0 and at most
+60, as for the pre-roll. At Stop, the streams without
 one stop being written; the others go on until their own seconds have
 passed, then the episode is finalised. Stop answers once it is, as now.
 
 **Times.** The episode spans its data: `started_utc_ns` is its first
-message's time, pre-roll included, and `ended_utc_ns` its last, post-roll
-included, so a player starting at the episode's start plays the seconds
+message's time, the oldest held for its pre-roll or handed over while a
+Start waited, or when recording began if there is none, and
+`ended_utc_ns` when recording ended, once the post-roll had passed, so a player starting at the episode's start plays the seconds
 before Start at their own time and waits for nothing. When Start and Stop
 were asked is kept beside them: `commanded_start_utc_ns` and
 `commanded_stop_utc_ns`, optional, in `kapto.summary` and `episode.json`,

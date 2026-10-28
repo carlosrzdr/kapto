@@ -48,14 +48,18 @@ file alone.
     left out by default, since a real robot's can take tens of megabytes
     per episode; `capture.attach_meshes` puts them in. Each mesh left out
     is still named in `kapto.capture` with its SHA-256, so it can be matched
-    to a package later.
+    to a package later;
+  - a `kapto.carried` metadata record, when the episode starts with
+    messages kept from before it ([kept messages](kept-messages-start-each-episode.md)):
+    when each was received.
 - **When the recording ends**, once the writer thread has handed the file
   back and before it is closed, the capture thread writes a
   `kapto.summary` metadata record with what `episode.json` says at that
   point: when it ended, every stream's counts and the buffers. How long
   messages waited to be on disk is only in `episode.json`, as it includes
   putting the closed file on disk.
-  The clock map record is already written then.
+  The clock map record, `kapto.clock_map`, is written after it, as the
+  file is finished, with every sample the episode's clock took.
 - Metadata records hold text values under dotted keys
   (`package.id`, `profile.operator`), with lists as JSON, so `mcap info`,
   Foxglove and similar tools show them as they are. The exact records are a

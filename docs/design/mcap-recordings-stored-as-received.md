@@ -13,11 +13,14 @@ lost or altered on the way to disk, it can't be recovered.
 ## Approach
 
 - Each episode is recorded as an **MCAP** file (or a series of rotated
-  segments *(planned)*), with one channel per stream and the schema of each channel
-  embedded in the file. Data is written in chunks (`capture.chunk_size`,
-  1 MiB by default), compressed with a fast compressor (lz4, or zstd at a
-  low level; `capture.compression` and `capture.compression_level`), and
-  put on disk every `capture.sync_interval` (half a second by default).
+  segments *(planned)*), with one channel per stream and the schema of each
+  channel embedded in the file, and one channel of Kapto's own,
+  `kapto.events`, for what happened while recording. Data is written in
+  chunks (`capture.chunk_size`, 1 MiB by default), compressed with a fast
+  compressor (lz4 by default, or zstd; at the compressor's own default
+  level unless `capture.compression_level` says, or not at all with
+  `capture.compression = "none"`), and put on disk every
+  `capture.sync_interval` (half a second by default).
 - **Payloads are stored exactly as received.** Nothing is transcoded or
   re-encoded while recording.
   - Payloads in self-describing encodings get the matching MCAP schema
@@ -26,9 +29,13 @@ lost or altered on the way to disk, it can't be recovered.
   - Payloads in a plain binary layout are stored as received, with a schema
     describing the layout. Kapto's readers, exporters and Python package
     decode them.
+  - Payloads of a stream with no decoder declared are stored as received
+    without a schema, their message encoding `kapto.raw`.
 - **Two timestamps per message**, never overwriting each other: when Kapto
-  received it (host clock) and the timestamp the robot put in it (robot
-  clock), kept raw.
+  received it (host clock), as the log time, and the time its source gave
+  it (robot clock), as the publish time, where the transport gives one (a
+  ROS 2 publisher's timestamp); otherwise the publish time is the log
+  time. A timestamp inside the payload stays there, as received.
 
 ## Consequences
 

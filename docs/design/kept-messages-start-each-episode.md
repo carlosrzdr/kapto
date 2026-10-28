@@ -47,8 +47,10 @@ that stream's first messages:
 - **How many.** As many as the subscription's `depth`, newest last: each
   publisher on the topic keeps its own (several nodes may each publish
   their fixed transforms on `/tf_static`), and a new one replaces its
-  oldest. Their memory, `depth` messages of the stream's
-  `max_message_bytes` for each of eight publishers, is set aside when
+  oldest. Their memory, `depth` messages for each of eight publishers,
+  each the size of a slot of the ring the stream is received into (the
+  largest `max_message_bytes` of the streams sharing it, so a message
+  received whole is kept whole), is set aside when
   capture starts (a ninth takes the place of the one heard from least
   recently, as for counting their messages); keeping one is a copy, made
   by the writer thread as it writes the batch.
@@ -64,7 +66,8 @@ that stream's first messages:
   `episode.json`, beside `received` and `written`.
 - **No rate needed.** Such a stream may leave out `rate_hz`: no loss is
   inferred from its silences (its loss detection is `undetectable`, unless
-  it has a sequence number); its buffers are sized for its `depth`; the
+  it has a sequence number or the middleware gives its publishers' own
+  counts of their messages, `publisher_count`); its buffers are sized for its `depth`; the
   pre-flight check passes it once a message is kept, even if nothing
   arrives in its window; the live view shows it kept rather than silent.
 
