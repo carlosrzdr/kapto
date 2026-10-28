@@ -9,7 +9,6 @@
 )]
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
@@ -19,26 +18,7 @@ use kapto_decode::{
     StructLayout,
 };
 use kapto_qa::roles::read_roles;
-
-/// A recording for one test, removed when dropped.
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(test: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("kapto-roles-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir.join("recording.mcap"))
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        if let Some(dir) = self.0.parent() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
+use kapto_testkit::TempFile;
 
 const MAPPING: &str = "[joints]\n\
                        shoulder = \"arm_joints.positions[0]\"\n\
@@ -126,7 +106,7 @@ fn role(text: &str) -> Role {
 
 #[test]
 fn every_role_the_recording_has_is_read_back_as_recorded_and_the_others_are_absent() {
-    let file = TempFile::new("columns");
+    let file = TempFile::new("columns", "recording.mcap");
     record(&file, Some(MAPPING), 3);
     let roles = read_roles(&file.0, &mut || Ok(())).unwrap();
 
@@ -163,14 +143,14 @@ fn every_role_the_recording_has_is_read_back_as_recorded_and_the_others_are_abse
 
 #[test]
 fn a_recording_without_a_mapping_has_no_roles() {
-    let file = TempFile::new("unmapped");
+    let file = TempFile::new("unmapped", "recording.mcap");
     record(&file, None, 2);
     assert!(read_roles(&file.0, &mut || Ok(())).unwrap().is_empty());
 }
 
 #[test]
 fn reading_waits_at_its_steps_and_stops_with_the_error_it_is_given() {
-    let file = TempFile::new("between");
+    let file = TempFile::new("between", "recording.mcap");
     record(&file, Some(MAPPING), 12_000);
     let mut steps = 0;
     let roles = read_roles(&file.0, &mut || {
@@ -190,7 +170,7 @@ fn reading_waits_at_its_steps_and_stops_with_the_error_it_is_given() {
 
 #[test]
 fn a_recording_that_isnt_one_is_reported_as_unreadable() {
-    let file = TempFile::new("garbage");
+    let file = TempFile::new("garbage", "recording.mcap");
     std::fs::write(&file.0, b"not a recording").unwrap();
     let error = read_roles(&file.0, &mut || Ok(())).unwrap_err();
     assert_eq!(error.code(), ErrorCode::RecordingUnreadable);
@@ -198,7 +178,7 @@ fn a_recording_that_isnt_one_is_reported_as_unreadable() {
 
 #[test]
 fn a_role_a_message_lacks_has_no_row_at_its_time_and_never_a_zero() {
-    let file = TempFile::new("two-drivers");
+    let file = TempFile::new("two-drivers", "recording.mcap");
     let layout = PathLayout {
         format: PathFormat::Json,
         fields: vec![

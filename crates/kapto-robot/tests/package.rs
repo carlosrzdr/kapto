@@ -8,30 +8,12 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
 use kapto_core::ErrorCode;
 use kapto_robot::{discover, is_mesh_or_texture, list_packages, load_package};
-
-/// A folder for one test, removed when dropped.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(test: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("kapto-package-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
+use kapto_testkit::TempDir as Scratch;
 
 const MANIFEST: &str = "id = \"bot\"\nversion = \"1.0\"\nurdf = \"urdf/bot.urdf\"\n";
 

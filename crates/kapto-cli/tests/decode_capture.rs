@@ -12,37 +12,29 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 
 use kapto_loadgen::payload::{SIZE, Sample};
+use kapto_testkit::TempDir;
 
-/// A folder for one test, removed when dropped.
-struct Scratch(PathBuf);
-
-impl Scratch {
-    fn new(test: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("kapto-pcap-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        let arm7 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7");
-        for file in [
-            "package.toml",
-            "streams.toml",
-            "mapping.toml",
-            "urdf/arm7.urdf",
-        ] {
-            let to = path.join("arm7").join(file);
-            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-            std::fs::copy(arm7.join(file), to).unwrap();
-        }
-        Self(path)
+/// A folder for one test with a copy of the sample arm in `arm7`, removed
+/// when dropped.
+fn with_arm7(test: &str) -> TempDir {
+    let scratch = TempDir::new(test);
+    let path = &scratch.0;
+    let arm7 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7");
+    for file in [
+        "package.toml",
+        "streams.toml",
+        "mapping.toml",
+        "urdf/arm7.urdf",
+    ] {
+        let to = path.join("arm7").join(file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(arm7.join(file), to).unwrap();
     }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+    scratch
 }
 
 /// 2026-03-09T14:33:32Z.
@@ -217,7 +209,7 @@ fn traffic(frame: impl Fn(&[u8]) -> Vec<u8>) -> Vec<(u64, Vec<u8>)> {
     ]
 }
 
-fn kapto(scratch: &Scratch, capture: &[u8], extra: &[&str]) -> Output {
+fn kapto(scratch: &TempDir, capture: &[u8], extra: &[&str]) -> Output {
     let path = scratch.0.join("capture.pcap");
     std::fs::write(&path, capture).unwrap();
     Command::new(env!("CARGO_BIN_EXE_kapto"))
@@ -245,7 +237,7 @@ received_utc_ns,received_utc,index,sequence,source_time,joint_positions[0],joint
 
 #[test]
 fn a_pcap_of_ethernet_frames_decodes_with_the_packages_streams() {
-    let scratch = Scratch::new("pcap");
+    let scratch = with_arm7("pcap");
     let capture = pcap(&traffic(|packet| ethernet(0x0800, false, packet)));
     let output = kapto(
         &scratch,
@@ -263,7 +255,7 @@ fn a_pcap_of_ethernet_frames_decodes_with_the_packages_streams() {
 
 #[test]
 fn a_pcapng_of_linux_cooked_packets_decodes_the_same() {
-    let scratch = Scratch::new("pcapng");
+    let scratch = with_arm7("pcapng");
     let capture = pcapng(&traffic(linux_sll));
     let output = kapto(
         &scratch,
@@ -276,7 +268,7 @@ fn a_pcapng_of_linux_cooked_packets_decodes_the_same() {
 
 #[test]
 fn vlan_tags_and_ipv6_are_read_through() {
-    let scratch = Scratch::new("vlan");
+    let scratch = with_arm7("vlan");
     // Bound to every address, IPv4 and IPv6.
     let streams = scratch.0.join("arm7/streams.toml");
     let text_before = std::fs::read_to_string(&streams).unwrap();
@@ -307,7 +299,7 @@ fn vlan_tags_and_ipv6_are_read_through() {
 
 #[test]
 fn decoding_the_same_capture_twice_gives_the_same_bytes() {
-    let scratch = Scratch::new("twice");
+    let scratch = with_arm7("twice");
     let capture = pcap(&traffic(|packet| ethernet(0x0800, false, packet)));
     let first = kapto(&scratch, &capture, &[]);
     let second = kapto(&scratch, &capture, &[]);
@@ -318,7 +310,7 @@ fn decoding_the_same_capture_twice_gives_the_same_bytes() {
 
 #[test]
 fn a_file_that_isnt_a_capture_is_reported_with_its_cause() {
-    let scratch = Scratch::new("invalid");
+    let scratch = with_arm7("invalid");
     let output = kapto(&scratch, b"not a capture at all", &[]);
     assert!(!output.status.success());
     assert!(

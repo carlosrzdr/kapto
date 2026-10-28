@@ -15,24 +15,7 @@ use kapto_capture::finalise::{EpisodeState, RECORDING_FILE, Staged, inspect};
 use kapto_capture::{Batch, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, EpisodeId, ErrorCode, RecvTime};
 use kapto_store::verify_episode;
-
-/// An output folder unique to this test, removed when dropped.
-struct Out(PathBuf);
-
-impl Out {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("kapto-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Out {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use kapto_testkit::TempDir as Out;
 
 fn episode() -> EpisodeId {
     "20260305T192345.123Z-1a2b3c4d".parse().unwrap()

@@ -26,23 +26,9 @@ use kapto_capture::{
     WriterConfig, discard, discard_keeping_rings, ring,
 };
 use kapto_core::{ClockMap, ClockSample, ErrorCode, RecvTime};
+use kapto_testkit::TempFile;
 
 const SECOND: u64 = 1_000_000_000;
-
-/// A file path unique to this test, removed when dropped.
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(name: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("kapto-{}-{name}.mcap", std::process::id())))
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 /// A clock map whose UTC is 1 000 000 s ahead of the monotonic clock.
 fn clock() -> ClockMap {
@@ -95,7 +81,7 @@ fn read_back(path: &PathBuf) -> Vec<(String, u32, u64, Vec<u8>)> {
 
 #[test]
 fn a_stream_with_a_schema_gets_it_on_its_channel_and_one_without_stays_raw() {
-    let file = TempFile::new("schema");
+    let file = TempFile::new("schema", "recording.mcap");
     let mut specs = streams(&["arm", "status"]);
     specs[0].schema = Some(ChannelSchema {
         message_encoding: "kapto.struct/v1".to_owned(),
@@ -132,7 +118,7 @@ fn a_stream_with_a_schema_gets_it_on_its_channel_and_one_without_stays_raw() {
 #[test]
 fn every_message_is_stored_as_received_on_its_streams_channel_at_its_utc_time() {
     for compression in [Compression::None, Compression::Lz4, Compression::Zstd] {
-        let file = TempFile::new(&format!("{compression:?}"));
+        let file = TempFile::new(&format!("{compression:?}"), "recording.mcap");
         let counters = LossCounters::new(2);
         let config = WriterConfig {
             compression,
@@ -181,7 +167,7 @@ fn every_message_is_stored_as_received_on_its_streams_channel_at_its_utc_time() 
 
 #[test]
 fn a_message_is_published_at_the_time_its_source_gave_it_or_else_when_received() {
-    let file = TempFile::new("publish-time");
+    let file = TempFile::new("publish-time", "recording.mcap");
     let mut recording = Recording::create(
         &file.0,
         &streams(&["arm"]),
@@ -213,7 +199,7 @@ fn a_message_is_published_at_the_time_its_source_gave_it_or_else_when_received()
 
 #[test]
 fn messages_kept_while_idle_start_the_next_recording_at_its_start_as_received() {
-    let file = TempFile::new("kept");
+    let file = TempFile::new("kept", "recording.mcap");
     let config = RingConfig {
         batches: 4,
         batch_capacity: 8,
@@ -312,7 +298,7 @@ fn messages_kept_while_idle_start_the_next_recording_at_its_start_as_received() 
 
 #[test]
 fn what_the_idle_writer_left_when_told_to_stop_starts_the_episode_with_its_drops() {
-    let file = TempFile::new("handed");
+    let file = TempFile::new("handed", "recording.mcap");
     let config = RingConfig {
         batches: 3,
         batch_capacity: 2,
@@ -394,7 +380,7 @@ fn what_the_idle_writer_left_when_told_to_stop_starts_the_episode_with_its_drops
 
 #[test]
 fn messages_from_before_the_episode_count_as_decoded_unless_their_receiver_could_not() {
-    let file = TempFile::new("decoded");
+    let file = TempFile::new("decoded", "recording.mcap");
     let sequence = LossDetection::Sequence(SequenceField {
         offset: 0,
         width: SequenceWidth::U32,
@@ -488,7 +474,7 @@ fn messages_from_before_the_episode_count_as_decoded_unless_their_receiver_could
 
 #[test]
 fn after_a_stop_the_writer_leaves_out_what_its_receiver_did_not_count() {
-    let file = TempFile::new("post-roll");
+    let file = TempFile::new("post-roll", "recording.mcap");
     let post_roll = PostRoll::new(&[Duration::ZERO, Duration::from_secs(5)]);
     let counters = Arc::new(LossCounters::new(2));
     let mut accounting = Accounting::new(Arc::clone(&counters), &[]);
@@ -530,7 +516,7 @@ fn after_a_stop_the_writer_leaves_out_what_its_receiver_did_not_count() {
 
 #[test]
 fn the_clock_map_is_stored_as_a_metadata_record() {
-    let file = TempFile::new("clock");
+    let file = TempFile::new("clock", "recording.mcap");
     let recording = Recording::create(
         &file.0,
         &streams(&["arm"]),
@@ -576,7 +562,7 @@ fn records(bytes: &[u8]) -> Vec<(String, BTreeMap<String, String>)> {
 #[test]
 fn records_written_before_the_first_message_survive_a_crash_and_the_capture_record_names_every_setting()
  {
-    let file = TempFile::new("records");
+    let file = TempFile::new("records", "recording.mcap");
     let counters = LossCounters::new(1);
     let config = WriterConfig {
         sync_interval: Duration::ZERO,
@@ -640,7 +626,7 @@ fn records_written_before_the_first_message_survive_a_crash_and_the_capture_reco
 
 #[test]
 fn attached_files_are_read_back_by_name_with_their_media_type_and_bytes() {
-    let file = TempFile::new("attached");
+    let file = TempFile::new("attached", "recording.mcap");
     let mut recording = Recording::create(
         &file.0,
         &streams(&["arm"]),
@@ -699,7 +685,7 @@ fn attached_files_are_read_back_by_name_with_their_media_type_and_bytes() {
 
 #[test]
 fn the_start_of_a_recording_gives_the_records_and_attachments_written_before_its_first_message() {
-    let file = TempFile::new("start");
+    let file = TempFile::new("start", "recording.mcap");
     let counters = LossCounters::new(1);
     let mut recording = Recording::create(
         &file.0,
@@ -738,7 +724,7 @@ fn the_start_of_a_recording_gives_the_records_and_attachments_written_before_its
         )])
     );
     // A recording from before the records were written has none.
-    let bare = TempFile::new("bare");
+    let bare = TempFile::new("bare", "recording.mcap");
     Recording::create(
         &bare.0,
         &streams(&["arm"]),
@@ -754,7 +740,7 @@ fn the_start_of_a_recording_gives_the_records_and_attachments_written_before_its
 
 #[test]
 fn messages_synced_before_a_crash_can_be_read_from_the_unfinished_file() {
-    let file = TempFile::new("crash");
+    let file = TempFile::new("crash", "recording.mcap");
     let counters = LossCounters::new(1);
     let config = WriterConfig {
         sync_interval: Duration::ZERO,
@@ -784,7 +770,7 @@ fn messages_synced_before_a_crash_can_be_read_from_the_unfinished_file() {
 
 #[test]
 fn every_message_sent_by_the_receivers_is_written_or_counted_as_dropped() {
-    let file = TempFile::new("drain");
+    let file = TempFile::new("drain", "recording.mcap");
     let counters = LossCounters::new(2);
     let config = RingConfig {
         batches: 4,
@@ -849,7 +835,7 @@ fn a_file_that_cannot_be_created_fails_with_write_failed() {
 
 #[test]
 fn finishing_reports_how_long_messages_waited_to_be_on_disk() {
-    let file = TempFile::new("durability");
+    let file = TempFile::new("durability", "recording.mcap");
     let counters = LossCounters::new(1);
     let config = WriterConfig {
         sync_interval: Duration::ZERO,
@@ -883,7 +869,7 @@ fn finishing_reports_how_long_messages_waited_to_be_on_disk() {
 
 #[test]
 fn an_idle_phase_keeping_its_rings_hands_each_back_to_be_written_then_reopened_with_clean_counts() {
-    let file = TempFile::new("kept-rings");
+    let file = TempFile::new("kept-rings", "recording.mcap");
     let config = RingConfig {
         batches: 2,
         batch_capacity: 1,

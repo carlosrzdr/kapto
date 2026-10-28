@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use kapto_capture::reader::{
@@ -21,23 +21,9 @@ use kapto_capture::{
 };
 use kapto_core::{ClockMap, ClockSample, ErrorCode, RecvTime};
 use kapto_store::{Event, Phase};
+use kapto_testkit::TempFile;
 
 const SECOND: u64 = 1_000_000_000;
-
-/// A file path unique to this test, removed when dropped.
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(name: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("kapto-reader-{}-{name}.mcap", std::process::id())))
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn clock() -> ClockMap {
     ClockMap::new(ClockSample {
@@ -146,7 +132,7 @@ fn read_all(path: &Path) -> (Vec<Message>, bool) {
 
 #[test]
 fn every_message_is_read_back_with_its_channel_position_and_time() {
-    let file = TempFile::new("whole");
+    let file = TempFile::new("whole", "recording.mcap");
     record(&file, false);
     let (messages, cut_off) = read_all(&file.0);
     let utc = 1_000_006 * SECOND;
@@ -164,7 +150,10 @@ fn every_message_is_read_back_with_its_channel_position_and_time() {
 #[test]
 fn events_are_read_back_apart_from_the_streams_in_the_order_they_were_written() {
     for crash in [false, true] {
-        let file = TempFile::new(if crash { "events-crash" } else { "events" });
+        let file = TempFile::new(
+            if crash { "events-crash" } else { "events" },
+            "recording.mcap",
+        );
         record(&file, crash);
         // The streams read as they were, without the events among them.
         assert_eq!(read_all(&file.0).0.len(), 3);
@@ -174,7 +163,7 @@ fn events_are_read_back_apart_from_the_streams_in_the_order_they_were_written() 
 
 #[test]
 fn a_recording_without_events_has_none() {
-    let file = TempFile::new("no-events");
+    let file = TempFile::new("no-events", "recording.mcap");
     let mut recording =
         Recording::create(&file.0, &channels(), &clock(), &WriterConfig::default()).unwrap();
     recording
@@ -186,7 +175,7 @@ fn a_recording_without_events_has_none() {
 
 #[test]
 fn reading_stops_when_asked_to() {
-    let file = TempFile::new("stop");
+    let file = TempFile::new("stop", "recording.mcap");
     record(&file, false);
     let mut seen = 0;
     let summary = read_recording(&file.0, |_, _| {
@@ -199,7 +188,7 @@ fn reading_stops_when_asked_to() {
 
 #[test]
 fn channels_come_from_the_summary_with_their_schemas_and_message_counts() {
-    let file = TempFile::new("summary");
+    let file = TempFile::new("summary", "recording.mcap");
     record(&file, false);
     let channels = recorded_channels(&file.0).unwrap();
     let topics: Vec<_> = channels
@@ -218,7 +207,7 @@ fn channels_come_from_the_summary_with_their_schemas_and_message_counts() {
 
 #[test]
 fn a_recording_cut_off_by_a_crash_is_read_up_to_where_it_stops() {
-    let file = TempFile::new("crash");
+    let file = TempFile::new("crash", "recording.mcap");
     record(&file, true);
     let (messages, cut_off) = read_all(&file.0);
     assert_eq!(messages.len(), 3);
@@ -232,9 +221,9 @@ fn a_recording_cut_off_by_a_crash_is_read_up_to_where_it_stops() {
 #[test]
 fn files_that_are_not_recordings_are_reported_as_unreadable() {
     let missing = std::env::temp_dir().join("kapto-reader-no-such-file.mcap");
-    let empty = TempFile::new("empty");
+    let empty = TempFile::new("empty", "recording.mcap");
     std::fs::write(&empty.0, b"").unwrap();
-    let text = TempFile::new("text");
+    let text = TempFile::new("text", "recording.mcap");
     std::fs::write(&text.0, b"this is not an mcap file at all").unwrap();
     for path in [&missing, &empty.0, &text.0] {
         let error = read_recording(path, |_, _| ControlFlow::Continue(())).unwrap_err();
@@ -266,7 +255,7 @@ fn damaged_lengths(file_length: usize) -> [u64; 2] {
 
 #[test]
 fn a_record_whose_length_runs_past_the_end_is_read_up_to_without_setting_room_aside_for_it() {
-    let file = TempFile::new("damaged-chunk");
+    let file = TempFile::new("damaged-chunk", "recording.mcap");
     record(&file, false);
     let whole = std::fs::read(&file.0).unwrap();
     let (all, _) = read_all(&file.0);
@@ -286,7 +275,7 @@ fn a_record_whose_length_runs_past_the_end_is_read_up_to_without_setting_room_as
 
 #[test]
 fn a_recording_whose_first_record_runs_past_the_end_is_unreadable() {
-    let file = TempFile::new("damaged-header");
+    let file = TempFile::new("damaged-header", "recording.mcap");
     record(&file, false);
     let whole = std::fs::read(&file.0).unwrap();
     let header = mcap::MAGIC.len();
@@ -347,7 +336,7 @@ fn record_spread(file: &TempFile) -> Vec<Event> {
 
 #[test]
 fn events_found_by_the_indexes_are_those_a_read_through_finds_in_the_same_order() {
-    let file = TempFile::new("events-indexed");
+    let file = TempFile::new("events-indexed", "recording.mcap");
     let written = record_spread(&file);
     assert!(written.len() > 10);
     let through = read_events_through(&file.0).unwrap();
@@ -357,7 +346,7 @@ fn events_found_by_the_indexes_are_those_a_read_through_finds_in_the_same_order(
 
 #[test]
 fn events_of_a_recording_without_its_summary_are_found_by_reading_it_through() {
-    let file = TempFile::new("events-no-summary");
+    let file = TempFile::new("events-no-summary", "recording.mcap");
     let written = record_spread(&file);
     let whole = std::fs::read(&file.0).unwrap();
     // Its summary, footer and closing magic gone, as a salvaged file's are.
@@ -368,7 +357,7 @@ fn events_of_a_recording_without_its_summary_are_found_by_reading_it_through() {
 
 #[test]
 fn events_of_a_recording_with_a_damaged_chunk_are_those_a_read_through_finds() {
-    let file = TempFile::new("events-damaged-chunk");
+    let file = TempFile::new("events-damaged-chunk", "recording.mcap");
     record_spread(&file);
     let whole = std::fs::read(&file.0).unwrap();
     let chunk = first_record(&whole, mcap::records::op::CHUNK);

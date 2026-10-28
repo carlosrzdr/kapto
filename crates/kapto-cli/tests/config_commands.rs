@@ -8,7 +8,7 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
-use std::path::PathBuf;
+use kapto_testkit::TempFile;
 use std::process::{Command, Output};
 
 /// Runs `kapto` with only the given environment variables set.
@@ -30,24 +30,17 @@ fn stderr(output: &Output) -> String {
 }
 
 /// A configuration file unique to one test, removed when dropped.
-struct TempConfig(PathBuf);
+struct TempConfig(TempFile);
 
 impl TempConfig {
     fn new(test: &str, contents: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("kapto-cli-{}-{test}.toml", std::process::id()));
-        std::fs::write(&path, contents).unwrap();
-        Self(path)
+        let file = TempFile::new(test, "kapto.toml");
+        std::fs::write(&file.0, contents).unwrap();
+        Self(file)
     }
 
     fn path(&self) -> &str {
-        self.0.to_str().unwrap()
-    }
-}
-
-impl Drop for TempConfig {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        self.0.0.to_str().unwrap()
     }
 }
 

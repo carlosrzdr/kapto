@@ -8,19 +8,20 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use kapto_config::QaSettings;
 use kapto_core::ErrorCode;
 use kapto_robot::{LintReport, RULES, Severity, lint};
+use kapto_testkit::TempDir;
 
 /// A copy of the sample arm for one test, removed when dropped.
-struct Fixture(PathBuf);
+struct Fixture(TempDir);
 
 impl Fixture {
     fn new(test: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("kapto-lint-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let scratch = TempDir::new(test);
+        let folder = &scratch.0;
         let arm7 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7");
         for file in [
             "package.toml",
@@ -33,12 +34,12 @@ impl Fixture {
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             std::fs::copy(arm7.join(file), to).unwrap();
         }
-        Self(folder)
+        Self(scratch)
     }
 
     /// Replaces `from` with `to` in `file`, which must contain it.
     fn edit(&self, file: &str, from: &str, to: &str) -> &Self {
-        let path = self.0.join(file);
+        let path = self.0.0.join(file);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains(from), "{file} has no {from:?}");
         std::fs::write(path, text.replacen(from, to, 1)).unwrap();
@@ -46,7 +47,7 @@ impl Fixture {
     }
 
     fn append(&self, file: &str, text: &str) -> &Self {
-        let path = self.0.join(file);
+        let path = self.0.0.join(file);
         let mut contents = std::fs::read_to_string(&path).unwrap();
         contents.push_str(text);
         std::fs::write(path, contents).unwrap();
@@ -54,7 +55,7 @@ impl Fixture {
     }
 
     fn write(&self, file: &str, contents: &[u8]) -> &Self {
-        let path = self.0.join(file);
+        let path = self.0.0.join(file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, contents).unwrap();
         self
@@ -72,13 +73,7 @@ impl Fixture {
     }
 
     fn lint(&self) -> LintReport {
-        lint(&self.0, &[])
-    }
-}
-
-impl Drop for Fixture {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        lint(&self.0.0, &[])
     }
 }
 
@@ -145,7 +140,7 @@ fn the_sample_arm_is_clean() {
 #[test]
 fn a_folder_without_package_toml() {
     let fixture = Fixture::new("not-found");
-    std::fs::remove_file(fixture.0.join("package.toml")).unwrap();
+    std::fs::remove_file(fixture.0.0.join("package.toml")).unwrap();
     only(&fixture.lint(), ErrorCode::PackageNotFound, None, None);
 }
 
@@ -188,14 +183,14 @@ fn an_invalid_value() {
 #[test]
 fn a_missing_file() {
     let fixture = Fixture::new("missing");
-    std::fs::remove_file(fixture.0.join("mapping.toml")).unwrap();
+    std::fs::remove_file(fixture.0.0.join("mapping.toml")).unwrap();
     only(&fixture.lint(), ErrorCode::PackageMissingFile, None, None);
 }
 
 #[test]
 fn a_symbolic_link() {
     let fixture = Fixture::new("symlink");
-    std::os::unix::fs::symlink("/etc/hostname", fixture.0.join("notes.txt")).unwrap();
+    std::os::unix::fs::symlink("/etc/hostname", fixture.0.0.join("notes.txt")).unwrap();
     only(
         &fixture.lint(),
         ErrorCode::PackageUnsafePath,
@@ -395,7 +390,7 @@ fn mixed(test: &str) -> (Fixture, LintReport) {
 #[test]
 fn the_text_report_lists_errors_first_with_where_and_what_to_do() {
     let (fixture, report) = mixed("text");
-    let folder = fixture.0.display().to_string();
+    let folder = fixture.0.0.display().to_string();
     assert_eq!(
         report.to_text(),
         format!(
@@ -420,7 +415,7 @@ fn the_json_report_has_the_same_findings_for_tools() {
     assert_eq!(
         json,
         serde_json::json!({
-            "package": fixture.0.display().to_string(),
+            "package": fixture.0.0.display().to_string(),
             "errors": 1,
             "warnings": 1,
             "findings": [
@@ -481,7 +476,7 @@ fn a_layout_the_package_names_is_read_from_where_it_says() {
             b"[[columns]]\npanels = [{ kind = \"health\" }]\n",
         );
     assert_eq!(fixture.lint().findings, []);
-    let package = kapto_robot::load_package(&fixture.0).unwrap();
+    let package = kapto_robot::load_package(&fixture.0.0).unwrap();
     let layout = package.own_layout().unwrap().unwrap();
     assert_eq!(
         layout.columns[0].panels[0].kind,
@@ -492,8 +487,8 @@ fn a_layout_the_package_names_is_read_from_where_it_says() {
 #[test]
 fn a_package_without_qa_toml_runs_every_check_with_its_defaults() {
     let fixture = Fixture::new("no-qa");
-    std::fs::remove_file(fixture.0.join("qa.toml")).unwrap();
+    std::fs::remove_file(fixture.0.0.join("qa.toml")).unwrap();
     assert_eq!(fixture.lint().findings, []);
-    let package = kapto_robot::load_package(&fixture.0).unwrap();
+    let package = kapto_robot::load_package(&fixture.0.0).unwrap();
     assert_eq!(package.qa_settings().unwrap(), QaSettings::default());
 }

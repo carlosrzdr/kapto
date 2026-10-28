@@ -7,44 +7,26 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
+use kapto_testkit::TempDir as Packages;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// A packages folder for one test, removed when dropped.
-struct Packages(PathBuf);
-
-impl Packages {
-    fn new(test: &str) -> Self {
-        let path =
-            std::env::temp_dir().join(format!("kapto-packages-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&path);
-        std::fs::create_dir_all(&path).unwrap();
-        Self(path)
+/// A copy of the sample arm, under `folder` in `packages`.
+fn add_arm7(packages: &Packages, folder: &str) -> PathBuf {
+    let arm7 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7");
+    let target = packages.0.join(folder);
+    for file in [
+        "package.toml",
+        "streams.toml",
+        "mapping.toml",
+        "urdf/arm7.urdf",
+        "README.md",
+    ] {
+        let to = target.join(file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(arm7.join(file), to).unwrap();
     }
-
-    /// A copy of the sample arm, under `folder`.
-    fn add_arm7(&self, folder: &str) -> PathBuf {
-        let arm7 = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7");
-        let target = self.0.join(folder);
-        for file in [
-            "package.toml",
-            "streams.toml",
-            "mapping.toml",
-            "urdf/arm7.urdf",
-            "README.md",
-        ] {
-            let to = target.join(file);
-            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
-            std::fs::copy(arm7.join(file), to).unwrap();
-        }
-        target
-    }
-}
-
-impl Drop for Packages {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+    target
 }
 
 fn kapto(packages: &Path, args: &[&str]) -> Output {
@@ -64,7 +46,7 @@ fn text(bytes: &[u8]) -> String {
 #[test]
 fn list_and_show_name_each_package_by_id_version_and_hash() {
     let packages = Packages::new("list");
-    let folder = packages.add_arm7("arm7");
+    let folder = add_arm7(&packages, "arm7");
     let output = kapto(&packages.0, &["package", "list"]);
     assert!(output.status.success(), "{}", text(&output.stderr));
     let listed = text(&output.stdout);
@@ -92,8 +74,8 @@ fn list_and_show_name_each_package_by_id_version_and_hash() {
 #[test]
 fn an_unknown_package_and_a_broken_one_are_reported_with_their_cause() {
     let packages = Packages::new("broken");
-    packages.add_arm7("arm7");
-    let broken = packages.add_arm7("broken");
+    add_arm7(&packages, "arm7");
+    let broken = add_arm7(&packages, "broken");
     std::fs::remove_file(broken.join("urdf/arm7.urdf")).unwrap();
 
     let output = kapto(&packages.0, &["package", "list"]);
@@ -121,7 +103,7 @@ fn an_unknown_package_and_a_broken_one_are_reported_with_their_cause() {
 #[test]
 fn lint_fails_on_errors_but_not_on_warnings_and_reports_json_for_tools() {
     let packages = Packages::new("lint");
-    let folder = packages.add_arm7("arm7");
+    let folder = add_arm7(&packages, "arm7");
     let clean = kapto(&packages.0, &["package", "lint", "arm7"]);
     assert!(clean.status.success());
     assert!(text(&clean.stdout).ends_with(": 0 errors, 0 warnings\n"));

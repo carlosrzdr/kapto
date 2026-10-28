@@ -11,7 +11,6 @@
 )]
 
 use std::ops::ControlFlow;
-use std::path::PathBuf;
 use std::time::Duration;
 
 use kapto_capture::reader::read_recording;
@@ -20,21 +19,8 @@ use kapto_capture::{
     Batch, ChannelSpec, Compression, LossCounters, Recording, StreamIndex, WriterConfig,
 };
 use kapto_core::{ClockMap, ClockSample, ErrorCode, RecvTime};
+use kapto_testkit::TempFile;
 use proptest::prelude::*;
-
-struct TempFile(PathBuf);
-
-impl TempFile {
-    fn new(name: &str) -> Self {
-        Self(std::env::temp_dir().join(format!("kapto-seek-{}-{name}.mcap", std::process::id())))
-    }
-}
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 /// Frame `n`: `size` bytes that tell it apart from every other.
 fn frame(n: usize, size: usize) -> Vec<u8> {
@@ -104,7 +90,7 @@ fn read_by_index(file: &TempFile) -> Vec<(u64, Vec<u8>)> {
 #[test]
 fn every_frame_is_found_by_the_indexes_as_a_read_through_finds_it_in_any_chunk() {
     for compression in [Compression::Lz4, Compression::Zstd, Compression::None] {
-        let file = TempFile::new(&format!("{compression:?}"));
+        let file = TempFile::new(&format!("{compression:?}"), "recording.mcap");
         // Frames of 3 to 9 KiB in chunks of 16 KiB: a few to a chunk, some
         // starting one.
         let sizes: Vec<usize> = (0..60).map(|n| 3_000 + (n * 997) % 6_000).collect();
@@ -117,7 +103,7 @@ fn every_frame_is_found_by_the_indexes_as_a_read_through_finds_it_in_any_chunk()
 
 #[test]
 fn the_frame_shown_at_a_time_is_the_newest_received_by_then() {
-    let file = TempFile::new("at");
+    let file = TempFile::new("at", "recording.mcap");
     record(&file, &[100; 5], 1024, Compression::Lz4);
     let index = ChannelIndex::open(&file.0, "camera").unwrap();
     let first = index.times().next().unwrap();
@@ -130,7 +116,7 @@ fn the_frame_shown_at_a_time_is_the_newest_received_by_then() {
 
 #[test]
 fn a_recording_cut_off_or_without_the_channel_is_refused_with_its_cause() {
-    let file = TempFile::new("cut");
+    let file = TempFile::new("cut", "recording.mcap");
     record(&file, &[2_000; 20], 4 * 1024, Compression::Lz4);
     let missing = ChannelIndex::open(&file.0, "wrist").unwrap_err();
     assert_eq!(missing.code(), ErrorCode::RecordingUnreadable);
@@ -175,7 +161,7 @@ const MESSAGE_INDEX_OFFSETS: usize = 9 + 32;
 
 #[test]
 fn a_chunk_the_indexes_put_past_the_end_of_the_file_is_refused_with_its_cause() {
-    let file = TempFile::new("damaged-chunk");
+    let file = TempFile::new("damaged-chunk", "recording.mcap");
     record(&file, &[2_000; 20], 4 * 1024, Compression::Lz4);
     let whole = std::fs::read(&file.0).unwrap();
     // A byte past the end, a petabyte no reader could set aside, and one
@@ -196,7 +182,7 @@ fn a_chunk_the_indexes_put_past_the_end_of_the_file_is_refused_with_its_cause() 
 
 #[test]
 fn a_message_index_running_past_the_end_of_the_file_is_refused_with_its_cause() {
-    let file = TempFile::new("damaged-message-index");
+    let file = TempFile::new("damaged-message-index", "recording.mcap");
     record(&file, &[2_000; 20], 4 * 1024, Compression::Lz4);
     let mut bytes = std::fs::read(&file.0).unwrap();
     let index = first_chunk_index(&mut bytes);
@@ -229,7 +215,7 @@ proptest! {
         sizes in proptest::collection::vec(1_usize..20_000, 1..40),
         chunk_kib in 1_u64..64,
     ) {
-        let file = TempFile::new("prop");
+        let file = TempFile::new("prop", "recording.mcap");
         record(&file, &sizes, chunk_kib * 1024, Compression::Lz4);
         prop_assert!(read_by_index(&file) == read_through(&file));
     }

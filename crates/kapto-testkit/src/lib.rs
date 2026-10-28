@@ -96,6 +96,28 @@ impl Drop for TempDir {
     }
 }
 
+/// A file's path in a [`scratch`] folder of its own, the folder removed
+/// when dropped.
+#[derive(Debug)]
+pub struct TempFile(pub PathBuf);
+
+impl TempFile {
+    /// The path of `name` in an empty folder for the test `test`; nothing
+    /// is written there yet.
+    #[must_use]
+    pub fn new(test: &str, name: &str) -> Self {
+        Self(scratch(test).join(name))
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if let Some(folder) = self.0.parent() {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+}
+
 /// Waits up to 20 seconds for `done`, failing the test with `what` if it
 /// never is.
 pub fn wait_until(what: &str, done: impl Fn() -> bool) {

@@ -34,6 +34,7 @@ use kapto_capture::{
 };
 use kapto_core::sync::lock;
 use kapto_core::{ClockMap, ClockSample, EpisodeId, RecvTime};
+use kapto_testkit::TempDir as Out;
 
 struct CountingAllocator;
 
@@ -205,24 +206,6 @@ fn wait_until(what: &str, done: impl Fn() -> bool) {
     while !done() {
         assert!(start.elapsed() < Duration::from_secs(30), "{what}");
         std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-/// An output folder unique to this test, removed when dropped.
-struct Out(PathBuf);
-
-impl Out {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!("kapto-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self(path)
-    }
-}
-
-impl Drop for Out {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 
