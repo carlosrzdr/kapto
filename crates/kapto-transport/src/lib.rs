@@ -7,7 +7,6 @@
 //! changes a payload, and every message it receives but doesn't keep is
 //! counted in [`TransportStats`].
 
-pub mod backoff;
 pub mod receiver;
 pub mod ros2;
 pub mod tcp;

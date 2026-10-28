@@ -9,7 +9,6 @@
 //! `faulty::Faulty` makes a store fail as a test says; both are built for
 //! this crate's tests and with the `testing` feature.
 
-pub mod backoff;
 #[cfg(any(test, feature = "testing"))]
 pub mod conformance;
 pub mod credentials;

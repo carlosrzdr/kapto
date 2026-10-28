@@ -2,6 +2,7 @@
 
 //! Shared types used by every Kapto crate: identifiers, timestamps, roles and errors with cause codes.
 
+pub mod backoff;
 pub mod clock;
 pub mod episode;
 pub mod error;

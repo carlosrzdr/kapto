@@ -25,8 +25,8 @@ use std::time::{Duration, Instant};
 use futures::TryStreamExt as _;
 use kapto_config::{ConfigFile, DeploymentConfig, Inputs};
 use kapto_core::EpisodeId;
+use kapto_core::backoff::{Backoff, Jitter};
 use kapto_store::manifest::{MANIFEST_FILE, Manifest};
-use kapto_upload::backoff::Backoff;
 use kapto_upload::episode::{Progress, RuntimeSleep, marker_of, upload_episode};
 use kapto_upload::{rustfs, stores};
 use object_store::ObjectStoreExt as _;
@@ -110,8 +110,11 @@ async fn upload(folder: &Path, key: &str, run: Option<(u64, u32)>) -> String {
     let opened = stores::open(destination, &env).unwrap();
     let policy = stores::policy(settings, &opened);
     let key = Key::from(key);
-    let mut backoff =
-        Backoff::from_clock(settings.backoff_initial.value, settings.backoff_max.value);
+    let mut backoff = Backoff::new(
+        settings.backoff_initial.value,
+        settings.backoff_max.value,
+        Jitter::Full,
+    );
 
     let (cpu_before, started) = (cpu_seconds(), Instant::now());
     let marker = marker_of(folder, Some("arm7".into()), 0).unwrap();

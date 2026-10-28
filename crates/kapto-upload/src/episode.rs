@@ -51,9 +51,9 @@ use object_store::{Error, ObjectStore, ObjectStoreExt, PutMode, PutOptions, PutP
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::backoff::Backoff;
 use crate::pace::Pace;
 use crate::throttle::{Window, throttled};
+use kapto_core::backoff::Backoff;
 
 /// How uploaded files are checked to be the ones sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -825,6 +825,7 @@ mod tests {
     use std::sync::Mutex;
 
     use kapto_core::EpisodeId;
+    use kapto_core::backoff::Jitter;
     use object_store::MultipartId;
     use object_store::memory::InMemory;
 
@@ -962,7 +963,12 @@ mod tests {
     ) -> (Result<Uploaded, KaptoError>, Vec<Progress>, Vec<Duration>) {
         let marker = marker_of(folder, Some("arm7".into()), 7).unwrap();
         let waits = Waits::default();
-        let mut backoff = Backoff::new(Duration::from_millis(100), Duration::from_secs(1), 1);
+        let mut backoff = Backoff::seeded(
+            Duration::from_millis(100),
+            Duration::from_secs(1),
+            Jitter::Full,
+            1,
+        );
         let mut saves = Vec::new();
         let outcome = upload_episode(
             store,

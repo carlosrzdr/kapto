@@ -20,12 +20,12 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use kapto_config::UploadDestination;
+use kapto_core::backoff::{Backoff, Jitter};
 use kapto_core::clock::utc_now_ns;
 use kapto_core::{ErrorCode, KaptoError, hex, say};
 use kapto_server::jobs::{Found, JOB_SOCKET, JobClient, JobOrder, JobRequest, UPLOAD};
 use kapto_store::manifest::MANIFEST_FILE;
 use kapto_store::{Episode, JobFailure, UploadCounts, UploadedObject, episode_folder};
-use kapto_upload::backoff::Backoff;
 use kapto_upload::episode::{
     FileProgress, Progress, RuntimeSleep, Uploaded, marker_of, upload_episode,
 };
@@ -205,8 +205,11 @@ async fn to(
     let marker = marker_of(folder, robot, utc_now_ns())?;
     let files = marker.files.clone();
     let bytes_total = files.iter().map(|file| file.bytes).sum();
-    let mut backoff =
-        Backoff::from_clock(settings.backoff_initial.value, settings.backoff_max.value);
+    let mut backoff = Backoff::new(
+        settings.backoff_initial.value,
+        settings.backoff_max.value,
+        Jitter::Full,
+    );
     let mut reported = Ok(());
     // Set once serve says the episode went into the bin: the upload stops
     // at its next step, as far as it got.

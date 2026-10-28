@@ -30,12 +30,12 @@ use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
-use crate::backoff::Backoff;
 use crate::episode::{
     FileProgress, Policy, Progress, RuntimeSleep, Sleep, Store, Uploaded, Verify, marker_of,
     upload_episode,
 };
 use crate::rustfs;
+use kapto_core::backoff::{Backoff, Jitter};
 
 const MIB: usize = 1 << 20;
 /// Four parts of the smallest S3 takes, the last one shorter.
@@ -256,7 +256,7 @@ async fn s3_upload_cut_mid_file_waits_with_the_backoff_and_carries_on_once_the_l
     let cut = Duration::from_millis(1500);
     link.cut_after(7 << 20, Some(cut));
     let (sleep, mut progress) = (Recorded::default(), Progress::default());
-    let mut backoff = Backoff::new(INITIAL, MAX, SEED);
+    let mut backoff = Backoff::seeded(INITIAL, MAX, Jitter::Full, SEED);
 
     let outcome = upload(
         &store,
@@ -278,7 +278,7 @@ async fn s3_upload_cut_mid_file_waits_with_the_backoff_and_carries_on_once_the_l
     // to the first wait doubled that many times, never past the maximum.
     let waits = sleep.0.into_inner().unwrap();
     assert!(waits.len() >= 2, "the cut was waited out: {waits:?}");
-    let mut replay = Backoff::new(INITIAL, MAX, SEED);
+    let mut replay = Backoff::seeded(INITIAL, MAX, Jitter::Full, SEED);
     for (n, wait) in waits.iter().enumerate() {
         let drawn: Vec<Duration> = (0..16).map(|retry| replay.clone().wait(retry)).collect();
         assert!(
@@ -306,7 +306,7 @@ async fn s3_upload_cut_longer_than_its_tries_carries_on_from_its_progress_once_t
     // Cut while the third and fourth parts go up, and kept down.
     link.cut_after(12 << 20, None);
     let (sleep, mut progress) = (Recorded::default(), Progress::default());
-    let mut backoff = Backoff::new(INITIAL, MAX, SEED);
+    let mut backoff = Backoff::seeded(INITIAL, MAX, Jitter::Full, SEED);
 
     let failed = upload(
         &store,

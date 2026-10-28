@@ -16,13 +16,13 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kapto_capture::{Batch, StreamIndex};
+use kapto_core::backoff::{Backoff, Jitter};
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ErrorCode, KaptoError, RecvTime};
 use socket2::{SockRef, TcpKeepalive};
 
 pub use framing::{Deframer, Framing, LengthOrder};
 
-use crate::backoff::Backoff;
 use crate::{Transport, TransportStats};
 
 /// How often a listening transport checks for the robot's connection.
@@ -109,6 +109,8 @@ pub struct TcpTransport {
     deframer: Deframer,
     too_long_counted: u64,
     backoff: Backoff,
+    /// Tries to connect that failed since the last connection delivered.
+    failures: u32,
     retry_at: Option<Instant>,
     /// Whether the current connection has delivered any bytes yet; only
     /// then is the backoff reset, so a robot that accepts and at once
@@ -166,7 +168,12 @@ impl TcpTransport {
                 config.read_bytes,
             ),
             too_long_counted: 0,
-            backoff: Backoff::new(config.reconnect_initial, config.reconnect_max),
+            backoff: Backoff::new(
+                config.reconnect_initial,
+                config.reconnect_max,
+                Jitter::UpperHalf,
+            ),
+            failures: 0,
             retry_at: None,
             delivered: false,
             read_at: RecvTime::from_nanos(0),
@@ -235,7 +242,7 @@ impl TcpTransport {
                 self.deframer.filled(read);
                 if !self.delivered {
                     self.delivered = true;
-                    self.backoff.reset();
+                    self.failures = 0;
                 }
                 Ok(true)
             }
@@ -259,6 +266,13 @@ impl TcpTransport {
         }
     }
 
+    /// Tries to connect again after the next wait, one failure more than
+    /// the last.
+    fn retry_later(&mut self) {
+        self.retry_at = Some(Instant::now() + self.backoff.wait(self.failures));
+        self.failures = self.failures.saturating_add(1);
+    }
+
     /// The connection was lost: count it, forget its unread bytes and try
     /// again later.
     fn disconnected(&mut self) {
@@ -266,7 +280,7 @@ impl TcpTransport {
         self.deframer.reset();
         self.stats.count_disconnect(self.stream);
         if matches!(self.endpoint, TcpEndpoint::Connect(_)) {
-            self.retry_at = Some(Instant::now() + self.backoff.next_wait());
+            self.retry_later();
         }
     }
 
@@ -316,7 +330,7 @@ impl TcpTransport {
                     Ok(connection) => self.connected(connection),
                     Err(_) => {
                         // The robot isn't there (yet): keep trying.
-                        self.retry_at = Some(Instant::now() + self.backoff.next_wait());
+                        self.retry_later();
                     }
                 }
                 Ok(())
