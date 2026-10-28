@@ -275,7 +275,8 @@ button {
   gap: 0.4em;
 }
 /* A step beside the main one: outlined in the accent, at the size of the
-   text around it. A component sets only where it sits. */
+   text around it, its outline in the text's colour under the pointer as a
+   field's is. A component sets only where it sits. */
 .secondary {
   height: var(--control-height);
   padding: 0 var(--space-3);
@@ -285,6 +286,9 @@ button {
   color: var(--text);
   font: inherit;
   font-size: var(--text-sm);
+}
+.secondary:hover:not(:disabled) {
+  border-color: var(--text);
 }
 
 /* Figures that line up in tables and change in place. */

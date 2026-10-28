@@ -908,3 +908,12 @@ test("a screenshot of a simulation's time beside now on the timeline", async ({ 
   await shot(page.locator(".timeline"), "timeline-simulated");
   nothingLeft();
 });
+
+test("a screenshot of a secondary button under the pointer", async ({ page }) => {
+  const nothingLeft = await open(page);
+  await tab(page, /^Uploads/);
+  const archive = page.getByRole("listitem", { name: "archive", exact: true });
+  await archive.getByRole("button", { name: "Test" }).hover();
+  await shot(archive, "button-under-pointer");
+  nothingLeft();
+});
