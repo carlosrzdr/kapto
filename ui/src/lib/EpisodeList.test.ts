@@ -444,10 +444,19 @@ describe("EpisodeList's open episode, folded", () => {
     expect(onretry).toHaveBeenCalledWith(summary.id);
     unmount();
 
-    const refused = vi.fn(() => Promise.reject(new ApiFailure({ code: "upload.unknown", message: "no such upload", remedy: "" })));
+    const refused = vi.fn(() =>
+      Promise.reject(
+        new ApiFailure({
+          code: "upload.nothing_to_retry",
+          message: "none of its uploads failed",
+          remedy: "It is already being tried again.",
+        }),
+      ),
+    );
     render(EpisodeList, { ...props, onretry: refused });
     await fireEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByText("no such upload")).toBeTruthy();
+    // With its remedy, as the Uploads tab says it.
+    expect((await screen.findByRole("alert")).textContent).toBe("none of its uploads failed. It is already being tried again.");
   });
 
   it("says in its summary an upload trying again may get up in amber, not red", () => {

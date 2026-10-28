@@ -129,6 +129,17 @@ describe("UploadsPanel", () => {
     expect(onretry).toHaveBeenCalledWith("ep_failed");
   });
 
+  it("says a retry is waiting for its answer, as the episode's own Retry does", async () => {
+    let answer = () => {};
+    const onretry = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+    render(UploadsPanel, props({ onretry }));
+    await fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
+    const waiting = screen.getByRole("button", { name: "Retrying…" });
+    expect(waiting.getAttribute("aria-busy")).toBe("true");
+    expect((waiting as HTMLButtonElement).disabled).toBe(true);
+    answer();
+  });
+
   it("says a failed upload retried by hand is queued, rather than when it failed", () => {
     render(UploadsPanel, props({ overview: { ...overview, uploads: [{ ...failed, failed_utc_ns: 0 }] } }));
     const row = screen.getByRole("listitem", { name: "ep_failed to nas" });

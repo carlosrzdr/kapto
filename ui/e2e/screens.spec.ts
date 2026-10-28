@@ -917,3 +917,34 @@ test("a screenshot of a secondary button under the pointer", async ({ page }) =>
   await shot(archive, "button-under-pointer");
   nothingLeft();
 });
+
+test("a screenshot of an episode's retry refused, with why and what to do", async ({ page }) => {
+  test.setTimeout(120_000);
+  const nothingLeft = await open(page);
+  await viewer(page, false);
+  await page.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText(/^Recording ·/)).toBeVisible({ timeout: 60_000 });
+  await page.waitForTimeout(2_000);
+  await page.getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("Live, not recording")).toBeVisible();
+  // Refused as the API refuses one with nothing left to retry.
+  await page.route("**/uploads/retry", (route) =>
+    route.fulfill({
+      status: 409,
+      json: {
+        code: "upload.nothing_to_retry",
+        message: "none of the episode's uploads failed",
+        remedy: "It is already being tried again.",
+      },
+    }),
+  );
+  await tab(page, /^Episodes/);
+  const episode = page.getByRole("listitem").filter({ has: page.getByTitle("Show this episode in full") }).first();
+  await episode.getByTitle("Show this episode in full").click();
+  const summary = page.getByRole("region", { name: /^Episode / }).getByRole("definition").filter({ hasText: /nas\s+failed/ });
+  await expect(summary).toBeVisible({ timeout: 60_000 });
+  await summary.getByRole("button", { name: "Retry" }).click();
+  await expect(summary.getByText(/none of the episode's uploads failed/)).toBeVisible();
+  await shot(summary, "episode-retry-refused");
+  nothingLeft();
+});

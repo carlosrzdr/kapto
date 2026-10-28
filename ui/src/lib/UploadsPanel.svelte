@@ -144,7 +144,13 @@
             <p class="remedy">Queued to be tried again.</p>
           {:else}
             <p class="remedy">It is tried again by itself later, or now:</p>
-            <button type="button" class="secondary" disabled={retried === true} onclick={() => void retry(upload.episode)}>
+            <button
+              type="button"
+              class="secondary"
+              disabled={retried === true}
+              aria-busy={retried === true}
+              onclick={() => void retry(upload.episode)}
+            >
               {retried === true ? "Retrying…" : "Retry now"}
             </button>
           {/if}

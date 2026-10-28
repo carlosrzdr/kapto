@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ApiFailure } from "./api";
+  import { type ApiFailure, failureText } from "./api";
   import Breakable from "./Breakable.svelte";
   import EpisodeUploadsList from "./EpisodeUploads.svelte";
   import Icon from "./Icon.svelte";
@@ -308,7 +308,7 @@
             onclick={() => void retry()}>{retrying === true ? "Retrying…" : "Retry"}</button
           >
           {#if retrying !== null && retrying !== true}
-            <span class="danger">{plain(retrying.message)}</span>
+            <span class="danger" role="alert" title={retrying.message}>{failureText(retrying)}</span>
           {/if}
         {/if}
       </dd>
