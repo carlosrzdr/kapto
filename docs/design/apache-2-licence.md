@@ -15,9 +15,12 @@ same licence. Dependencies must have permissive licences, which the
 dependency check enforces: `cargo deny` for the Rust crates, and for the
 UI's npm packages, which ship inside the binary too, a check in
 `cargo xtask ci` holding them to the same list in `deny.toml`. A licence
-allowed only for some packages says why: the bundled fonts' SIL Open Font
-License, and the Mozilla Public License of a build tool none of whose code
-is in the UI.
+allowed only for some packages is allowed for those alone, and says why:
+the bundled fonts' SIL Open Font License, the Mozilla Public License of a
+build tool none of whose code is in the UI, the Independent JPEG Group's
+licence of the JPEG encoder (whose notice NOTICE carries), and the
+University of Illinois/NCSA licence of the fuzzer, never in a binary
+Kapto ships.
 
 ## Consequences
 

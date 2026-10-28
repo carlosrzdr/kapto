@@ -24,12 +24,16 @@ const EXCEPTIONS: &[Exception] = &[
         licence: "OFL-1.1",
         applies: |package| package.name.starts_with("@fontsource/"),
     },
-    // `lightningcss`, which Vite minifies the CSS with: its file-level
-    // copyleft covers changes to its own files, and only the build runs
-    // it; none of it is in the UI.
+    // `lightningcss`, which Vite minifies the CSS with, and its build for
+    // each platform: its file-level copyleft covers changes to its own
+    // files, and only the build runs it; none of it is in the UI. Another
+    // build tool under it needs its own reason.
     Exception {
         licence: "MPL-2.0",
-        applies: |package| package.dev,
+        applies: |package| {
+            package.dev
+                && (package.name == "lightningcss" || package.name.starts_with("lightningcss-"))
+        },
     },
 ];
 
@@ -189,7 +193,18 @@ mod tests {
             refused(&package("lightningcss", Some("MPL-2.0"), true), &allowed()),
             None
         );
+        assert_eq!(
+            refused(
+                &package("lightningcss-linux-x64-gnu", Some("MPL-2.0"), true),
+                &allowed()
+            ),
+            None
+        );
         assert!(refused(&package("lightningcss", Some("MPL-2.0"), false), &allowed()).is_some());
+        assert!(
+            refused(&package("another-tool", Some("MPL-2.0"), true), &allowed()).is_some(),
+            "only the build tool it was allowed for"
+        );
         assert_eq!(
             refused(
                 &package("@fontsource/fira-sans", Some("OFL-1.1"), false),

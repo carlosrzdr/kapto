@@ -1,6 +1,6 @@
 # Dependency policy, checked by `cargo xtask ci` with cargo-deny. The UI's
-# npm packages are held to the same licences, by `cargo xtask ci`'s
-# "UI licences" step.
+# npm packages are held to the same licences, those of `allow` (never the
+# crates' exceptions), by `cargo xtask ci`'s "UI licences" step.
 
 [graph]
 all-features = true
@@ -45,20 +45,32 @@ allow = [
     # Mozilla's root certificates as data (`webpki-root-certs`, through the
     # cloud stores' TLS): permissive, attribution only.
     "CDLA-Permissive-2.0",
-    # The Independent JPEG Group's licence, beside MIT or Apache-2.0, of
-    # `jpeg-encoder`, which the viewer bridge encodes raw cameras' pictures
-    # with, and the synthetic robot's camera its frames: permissive, asking
-    # whoever distributes it to say it is based on the IJG's work, which
-    # NOTICE does.
-    "IJG",
-    # The University of Illinois/NCSA licence, BSD-like, of LLVM's
-    # libFuzzer in `libfuzzer-sys`: only in the fuzz targets, never in a
-    # binary Kapto ships.
-    "NCSA",
+    # More only for the crate it is allowed for, below.
 ]
 confidence-threshold = 0.93
 # The list is policy, not inventory: allowed licences no dependency uses yet are fine.
 unused-allowed-license = "allow"
+# The workspace and the fuzz targets share this file, so each meets only
+# its own crates' exceptions below.
+unused-license-exception = "allow"
+
+# Licences allowed for one crate only, where their reason holds; a new
+# dependency under one of them needs its own reason.
+[[licenses.exceptions]]
+# The Independent JPEG Group's licence, beside MIT or Apache-2.0, of
+# `jpeg-encoder`, which the viewer bridge encodes raw cameras' pictures
+# with, and the synthetic robot's camera its frames: permissive, asking
+# whoever distributes it to say it is based on the IJG's work, which
+# NOTICE does.
+crate = "jpeg-encoder"
+allow = ["IJG"]
+
+[[licenses.exceptions]]
+# The University of Illinois/NCSA licence, BSD-like, of LLVM's libFuzzer
+# in `libfuzzer-sys`: only in the fuzz targets, never in a binary Kapto
+# ships.
+crate = "libfuzzer-sys"
+allow = ["NCSA"]
 
 [bans]
 # Duplicate versions are reported but allowed; large crates get explicit bans
