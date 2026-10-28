@@ -43,6 +43,7 @@ import {
   type Version,
 } from "./api-types";
 import { plain, sentence } from "./format";
+import { reconnecting } from "./reconnecting";
 
 /** A request the API refused or couldn't answer, with its cause. */
 export class ApiFailure extends Error {
@@ -372,23 +373,15 @@ export const exportLayout = (layout: NamedLayoutInput): Promise<LayoutFile> => p
 /** The layout a file holds, to save with `createLayout`; nothing is saved. */
 export const importLayout = (file: LayoutFile): Promise<NamedLayoutInput> => post<NamedLayoutInput>("/api/layout/import", file);
 
-/** How long to wait before opening the event stream again after it closed. */
-const RECONNECT_MS = 2000;
-
 /**
  * Calls `onevent` with each event the API pushes over `/api/events`,
  * opening the stream again whenever it closes, e.g. while Kapto restarts.
  * Returns a function that stops listening.
  */
 export function watchEvents(onevent: (event: Event) => void): () => void {
-  let socket: WebSocket | null = null;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
   const url = new URL("/api/events", window.location.href);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-
-  const open = () => {
-    socket = new WebSocket(url);
+  return reconnecting(url, (socket) => {
     socket.onmessage = (message) => {
       try {
         onevent(JSON.parse(String(message.data)) as Event);
@@ -396,16 +389,5 @@ export function watchEvents(onevent: (event: Event) => void): () => void {
         // Not an event this page knows; the next one may be.
       }
     };
-    socket.onclose = () => {
-      if (!stopped) {
-        retry = setTimeout(open, RECONNECT_MS);
-      }
-    };
-  };
-  open();
-  return () => {
-    stopped = true;
-    clearTimeout(retry);
-    socket?.close();
-  };
+  }).stop;
 }

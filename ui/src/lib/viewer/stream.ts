@@ -3,6 +3,7 @@
 // with the robot's poses and each stream's extremes as they arrive,
 // cameras' pictures, and what happened as text.
 
+import { reconnecting } from "../reconnecting";
 import type { Mark } from "./marks";
 
 /** What the stream says first. */
@@ -91,23 +92,47 @@ const PICTURE_HEADER = 40;
 /** UTC nanoseconds, as Kapto sends them, in milliseconds. */
 const milliseconds = (view: DataView, at: number) => Number(view.getBigInt64(at, true) / 1000n) / 1000;
 
+/** The four letters a message starts with, which say what it is. */
+const kindOf = (buffer: ArrayBuffer) => String.fromCharCode(...new Uint8Array(buffer, 0, 4));
+
+/** `buffer` to read, if it is `what` as this page reads it, starting `magic`; throws otherwise. */
+function opened(buffer: ArrayBuffer, magic: string, what: string): DataView {
+  const view = new DataView(buffer);
+  const kind = kindOf(buffer);
+  if (kind !== magic || view.getUint16(4, true) !== STREAM_VERSION) {
+    throw new Error(`not ${what} this page reads: ${kind}`);
+  }
+  return view;
+}
+
+/** `count` little-endian numbers from `at`, copied out as they aren't aligned in a message. */
+function float32s(view: DataView, at: number, count: number): Float32Array {
+  const numbers = new Float32Array(count);
+  for (let index = 0; index < count; index++) {
+    numbers[index] = view.getFloat32(at + index * 4, true);
+  }
+  return numbers;
+}
+
+/** As `float32s`, of 64-bit numbers. */
+function float64s(view: DataView, at: number, count: number): Float64Array {
+  const numbers = new Float64Array(count);
+  for (let index = 0; index < count; index++) {
+    numbers[index] = view.getFloat64(at + index * 8, true);
+  }
+  return numbers;
+}
+
 /** The frame in `buffer`; throws if it isn't one this page reads. */
 export function decodeFrame(buffer: ArrayBuffer): Frame {
-  const view = new DataView(buffer);
-  const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== MAGIC || view.getUint16(4, true) !== STREAM_VERSION) {
-    throw new Error(`not a frame this page reads: ${magic}`);
-  }
+  const view = opened(buffer, MAGIC, "a frame");
   const links = view.getUint32(24, true);
   const count = view.getUint32(28, true);
   let at = 32;
   let poses: Float32Array | null = null;
   if (links > 0) {
-    // Not aligned in the frame: copied out.
-    poses = new Float32Array(links * 7);
-    for (let index = 0; index < poses.length; index++, at += 4) {
-      poses[index] = view.getFloat32(at, true);
-    }
+    poses = float32s(view, at, links * 7);
+    at += poses.byteLength;
   }
   const samples: Sample[] = [];
   for (let sample = 0; sample < count; sample++) {
@@ -116,11 +141,8 @@ export function decodeFrame(buffer: ArrayBuffer): Frame {
     const values = view.getUint32(at + 8, true);
     const firstMs = milliseconds(view, at + 12);
     const newestMs = milliseconds(view, at + 20);
-    at += 28;
-    const extremes = new Float64Array(values * 2);
-    for (let index = 0; index < extremes.length; index++, at += 8) {
-      extremes[index] = view.getFloat64(at, true);
-    }
+    const extremes = float64s(view, at + 28, values * 2);
+    at += 28 + extremes.byteLength;
     samples.push({ stream, messages, firstMs, newestMs, extremes });
   }
   return { receivedMs: milliseconds(view, 8), sentMs: milliseconds(view, 16), poses, samples };
@@ -128,11 +150,7 @@ export function decodeFrame(buffer: ArrayBuffer): Frame {
 
 /** The picture in `buffer`; throws if it isn't one this page reads. */
 export function decodePicture(buffer: ArrayBuffer): Picture {
-  const view = new DataView(buffer);
-  const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== PICTURE_MAGIC || view.getUint16(4, true) !== STREAM_VERSION) {
-    throw new Error(`not a picture this page reads: ${magic}`);
-  }
+  const view = opened(buffer, PICTURE_MAGIC, "a picture");
   const format = view.getUint8(8);
   if (format > 1) {
     throw new Error(`a picture in a format this page doesn't know: ${format}`);
@@ -169,11 +187,7 @@ export interface LookedBack {
 
 /** The kept picture in `buffer`; throws if it isn't one this page reads. */
 export function decodeLookedBack(buffer: ArrayBuffer): LookedBack {
-  const view = new DataView(buffer);
-  const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== LOOKED_BACK_MAGIC || view.getUint16(4, true) !== STREAM_VERSION) {
-    throw new Error(`not a kept picture this page reads: ${magic}`);
-  }
+  const view = opened(buffer, LOOKED_BACK_MAGIC, "a kept picture");
   const length = view.getUint32(28, true);
   const width = view.getUint32(12, true);
   const height = view.getUint32(16, true);
@@ -210,11 +224,7 @@ const STRETCH_MAGIC = "KVHI";
 
 /** The answer in `buffer`; throws if it isn't one this page reads. */
 export function decodeStretch(buffer: ArrayBuffer): Stretch {
-  const view = new DataView(buffer);
-  const magic = String.fromCharCode(...new Uint8Array(buffer, 0, 4));
-  if (magic !== STRETCH_MAGIC || view.getUint16(4, true) !== STREAM_VERSION) {
-    throw new Error(`not a stretch this page reads: ${magic}`);
-  }
+  const view = opened(buffer, STRETCH_MAGIC, "a stretch");
   const id = view.getUint32(8, true);
   const oldest = milliseconds(view, 12);
   const newest = milliseconds(view, 20);
@@ -224,11 +234,8 @@ export function decodeStretch(buffer: ArrayBuffer): Stretch {
   const poses: Stretch["poses"] = [];
   for (let pose = 0; pose < count; pose++) {
     const timeMs = milliseconds(view, at);
-    at += 8;
-    const values = new Float32Array(links * 7);
-    for (let index = 0; index < values.length; index++, at += 4) {
-      values[index] = view.getFloat32(at, true);
-    }
+    const values = float32s(view, at + 8, links * 7);
+    at += 8 + values.byteLength;
     poses.push({ timeMs, poses: values });
   }
   const streams: Stretch["streams"] = [];
@@ -244,11 +251,8 @@ export function decodeStretch(buffer: ArrayBuffer): Stretch {
       const firstMs = milliseconds(view, at);
       const newestMs = milliseconds(view, at + 8);
       const messages = view.getUint32(at + 16, true);
-      at += 24;
-      const extremes = new Float64Array(values * 2);
-      for (let value = 0; value < extremes.length; value++, at += 8) {
-        extremes[value] = view.getFloat64(at, true);
-      }
+      const extremes = float64s(view, at + 24, values * 2);
+      at += 24 + extremes.byteLength;
       parts.push({ firstMs, newestMs, messages, extremes });
     }
     streams.push({ stream, parts });
@@ -256,8 +260,6 @@ export function decodeStretch(buffer: ArrayBuffer): Stretch {
   return { id, keptMs: oldest === 0 && newest === 0 ? null : [oldest, newest], poses, streams };
 }
 
-/** How long to wait before connecting again after the stream closed. */
-const RECONNECT_MS = 2000;
 /** How long a question may go unanswered. */
 const ANSWER_MS = 10_000;
 
@@ -293,9 +295,6 @@ export function watchStream(
     oncounts?: (counts: CameraCounts[]) => void;
   },
 ): Watched {
-  let socket: WebSocket | null = null;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let stopped = false;
   let asked = 0;
   // Every question waits for its answer by its id, whichever kind it is.
   const waiting = new Map<number, { resolve: (answer: never) => void; reject: (error: Error) => void }>();
@@ -304,61 +303,60 @@ export function watchStream(
     waiting.clear();
   };
   const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.hostname}:${port}/`;
-  const open = () => {
-    socket = new WebSocket(url);
-    socket.binaryType = "arraybuffer";
-    socket.onmessage = (message) => {
-      try {
-        if (typeof message.data === "string") {
-          const said = JSON.parse(message.data) as Partial<Opening> & {
-            error?: { id: number | null; message: string };
-            marks?: Mark[];
-            camera?: CameraSaid;
-            camera_counts?: CameraCounts[];
-          };
-          if (said.links !== undefined) {
-            handlers.onopening(said as Opening);
-          } else if (said.marks) {
-            handlers.onmarks?.(said.marks);
-          } else if (said.camera) {
-            handlers.oncamera?.(said.camera);
-          } else if (said.camera_counts) {
-            handlers.oncounts?.(said.camera_counts);
-          } else if (said.error) {
-            const id = said.error.id;
-            if (id !== null && waiting.has(id)) {
-              waiting.get(id)?.reject(new Error(said.error.message));
-              waiting.delete(id);
+  const connection = reconnecting(
+    url,
+    (socket) => {
+      socket.binaryType = "arraybuffer";
+      socket.onmessage = (message) => {
+        try {
+          if (typeof message.data === "string") {
+            const said = JSON.parse(message.data) as Partial<Opening> & {
+              error?: { id: number | null; message: string };
+              marks?: Mark[];
+              camera?: CameraSaid;
+              camera_counts?: CameraCounts[];
+            };
+            if (said.links !== undefined) {
+              handlers.onopening(said as Opening);
+            } else if (said.marks) {
+              handlers.onmarks?.(said.marks);
+            } else if (said.camera) {
+              handlers.oncamera?.(said.camera);
+            } else if (said.camera_counts) {
+              handlers.oncounts?.(said.camera_counts);
+            } else if (said.error) {
+              const id = said.error.id;
+              if (id !== null && waiting.has(id)) {
+                waiting.get(id)?.reject(new Error(said.error.message));
+                waiting.delete(id);
+              }
+            }
+          } else if (message.data instanceof ArrayBuffer) {
+            const kind = kindOf(message.data);
+            if (kind === STRETCH_MAGIC || kind === LOOKED_BACK_MAGIC) {
+              const answer = kind === STRETCH_MAGIC ? decodeStretch(message.data) : decodeLookedBack(message.data);
+              (waiting.get(answer.id)?.resolve as ((answer: Stretch | LookedBack) => void) | undefined)?.(answer);
+              waiting.delete(answer.id);
+            } else if (kind === PICTURE_MAGIC) {
+              handlers.onpicture?.(decodePicture(message.data));
+            } else {
+              handlers.onframe(decodeFrame(message.data));
             }
           }
-        } else if (message.data instanceof ArrayBuffer) {
-          const kind = String.fromCharCode(...new Uint8Array(message.data, 0, 4));
-          if (kind === STRETCH_MAGIC || kind === LOOKED_BACK_MAGIC) {
-            const answer = kind === STRETCH_MAGIC ? decodeStretch(message.data) : decodeLookedBack(message.data);
-            (waiting.get(answer.id)?.resolve as ((answer: Stretch | LookedBack) => void) | undefined)?.(answer);
-            waiting.delete(answer.id);
-          } else if (kind === PICTURE_MAGIC) {
-            handlers.onpicture?.(decodePicture(message.data));
-          } else {
-            handlers.onframe(decodeFrame(message.data));
-          }
+        } catch {
+          // Not something this page reads; the next may be.
         }
-      } catch {
-        // Not something this page reads; the next may be.
-      }
-    };
-    socket.onclose = () => {
+      };
+    },
+    () => {
       refuseAll("the live stream closed");
       handlers.onclosed();
-      if (!stopped) {
-        retry = setTimeout(open, RECONNECT_MS);
-      }
-    };
-  };
-  open();
+    },
+  );
   /** Sends the question `text` makes of its id, answered within a while or refused. */
   const question = <T>(text: (id: number) => string): Promise<T> =>
     new Promise((resolve, reject) => {
+      const socket = connection.socket();
       if (socket?.readyState !== WebSocket.OPEN) {
         reject(new Error("the live stream isn't open"));
         return;
@@ -378,10 +376,8 @@ export function watchStream(
   const nanos = (ms: number) => (BigInt(Math.round(ms)) * 1_000_000n).toString();
   return {
     stop: () => {
-      stopped = true;
-      clearTimeout(retry);
+      connection.stop();
       refuseAll("stopped watching");
-      socket?.close();
     },
     ask: (fromMs, toMs, points) =>
       question<Stretch>(
@@ -389,6 +385,7 @@ export function watchStream(
       ),
     picture: (stream, atMs) => question<LookedBack>((id) => `{"picture":{"id":${id},"stream":${stream},"at":${nanos(atMs)}}}`),
     widths: (cameras) => {
+      const socket = connection.socket();
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ widths: { cameras } }));
       }
