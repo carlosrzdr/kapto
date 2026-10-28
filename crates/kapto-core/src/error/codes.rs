@@ -670,10 +670,11 @@ error_codes! {
         remedy: "The message gives the reason and the file. Check that the episode folder is on a working disk with free space, and that it holds only regular files and folders, no links.",
     }
 
-    /// An episode's manifest is missing or isn't a manifest Kapto can read.
+    /// An episode's manifest is missing or isn't a manifest Kapto can read,
+    /// or the files it lists can't be read to compare with it.
     ManifestUnreadable = "manifest.unreadable" {
         summary: "Can't read the episode's manifest",
-        remedy: "An episode without a readable manifest.json is incomplete: it was interrupted before it was finalised, or the file was changed afterwards. Don't use it as a finished recording.",
+        remedy: "An episode without a readable manifest.json is incomplete: it was interrupted before it was finalised, or the file was changed afterwards. Don't use it as a finished recording. If the message says its files can't be read, it gives the reason: check the folder's permissions and that it holds only regular files and folders, no links.",
     }
 
     /// An episode to upload can't be read from its folder.

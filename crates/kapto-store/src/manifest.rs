@@ -178,7 +178,7 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// `manifest.write_failed` if the folder can't be listed or a file read.
+    /// `manifest.unreadable` if the folder can't be listed or a file read.
     pub fn compare(&self, dir: &Path) -> Result<Vec<Discrepancy>, KaptoError> {
         self.compare_with(dir, &mut || Ok(()))
     }
@@ -188,7 +188,7 @@ impl Manifest {
     ///
     /// # Errors
     ///
-    /// `manifest.write_failed` if the folder can't be listed or a file read;
+    /// `manifest.unreadable` if the folder can't be listed or a file read;
     /// whatever `between` returns.
     pub fn compare_with(
         &self,
@@ -226,8 +226,9 @@ impl Manifest {
 ///
 /// # Errors
 ///
-/// `manifest.unreadable` if it isn't finalised or has no readable manifest;
-/// `manifest.mismatch` naming every file that differs.
+/// `manifest.unreadable` if it isn't finalised, has no readable manifest,
+/// or its files can't be read; `manifest.mismatch` naming every file that
+/// differs.
 pub fn verify_episode(dir: &Path) -> Result<Manifest, KaptoError> {
     verify_episode_with(dir, &mut || Ok(()))
 }
@@ -338,7 +339,7 @@ fn write_failed(dir: &Path, error: io::Error) -> KaptoError {
 }
 
 fn unreadable_file(dir: &Path, error: &io::Error) -> KaptoError {
-    KaptoError::new(ErrorCode::ManifestMismatch)
+    KaptoError::new(ErrorCode::ManifestUnreadable)
         .detail(format!("can't read the episode's files: {error}"))
         .context("folder", dir.display().to_string())
 }
@@ -471,6 +472,20 @@ mod tests {
         let error = Manifest::of_directory(&dir.0, &episode()).unwrap_err();
         assert_eq!(error.code(), ErrorCode::ManifestWriteFailed);
         assert!(error.message().contains("link is not a regular file"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_episode_whose_files_cant_be_read_is_unreadable_not_a_mismatch() {
+        let dir = sample("unreadable");
+        let manifest = finalise(&dir.0);
+        std::os::unix::fs::symlink("/etc/hostname", dir.0.join("link")).unwrap();
+        let error = verify_episode(&dir.0).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ManifestUnreadable);
+        assert!(error.message().contains("can't read the episode's files"));
+
+        let error = manifest.compare(&dir.0.join("gone")).unwrap_err();
+        assert_eq!(error.code(), ErrorCode::ManifestUnreadable);
     }
 
     #[test]
