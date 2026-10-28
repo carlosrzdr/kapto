@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 
 use kapto_config::{
     ConfigFile, DEFAULT_NAMED_LAYOUT, Layout, check_layout_name, layout_file_stem,
-    package_layouts_folder, parse_layout, parse_named_layout, renamed_layout, rewritten_layout,
+    package_layouts_folder, parse_layout, parse_named_layout, read_folder_file, renamed_layout,
+    rewritten_layout, unreadable,
 };
 use kapto_core::sync::lock;
 use kapto_core::{ErrorCode, KaptoError};
@@ -160,7 +161,7 @@ impl Layouts {
     ///
     /// # Errors
     ///
-    /// `layout.without_package` without a package; `layout.write_failed`
+    /// `layout.without_package` without a package; `config.unreadable`
     /// if the folder can't be read.
     pub fn list(&self) -> Result<NamedLayouts, Problems> {
         self.with(|arranged, folder| {
@@ -244,7 +245,7 @@ impl Layouts {
             let name = name.trim();
             let new = free_stem(folder, name, Some(id))?;
             let text =
-                std::fs::read_to_string(&file).map_err(|error| vec![failed(&file, &error)])?;
+                std::fs::read_to_string(&file).map_err(|error| vec![unreadable(&file, &error)])?;
             let text = renamed_layout(&text, name).ok_or_else(|| vec![not_found(id)])?;
             move_renamed(&file, &file_of(folder, &new), &text).map_err(|error| vec![error])?;
             arranged.forget(id);
@@ -433,7 +434,7 @@ fn files(folder: &Path) -> Result<Vec<(String, Read)>, Problems> {
     let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(vec![failed(folder, &error)]),
+        Err(error) => return Err(vec![unreadable(folder, &error)]),
     };
     let mut files = Vec::new();
     for entry in entries.flatten() {
@@ -447,16 +448,13 @@ fn files(folder: &Path) -> Result<Vec<(String, Read)>, Problems> {
 }
 
 /// The named layout in `file` and its name; none if there is no file.
+/// One that can't be read is `config.unreadable`, as any file of the
+/// configuration folder is.
 fn read(file: &Path) -> Read {
-    let contents = match std::fs::read_to_string(file) {
-        Ok(contents) => contents,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(vec![failed(file, &error)]),
+    let Some(file) = read_folder_file(file).map_err(|error| vec![error])? else {
+        return Ok(None);
     };
-    let layout = parse_named_layout(&ConfigFile {
-        path: file.to_owned(),
-        contents,
-    })?;
+    let layout = parse_named_layout(&file)?;
     let name = layout.name.clone().unwrap_or_default();
     Ok(Some((layout, name)))
 }
@@ -533,6 +531,8 @@ fn write(file: &Path, text: &str) -> Result<(), KaptoError> {
         .map_err(|error| failed(file, &error))
 }
 
+/// `layout.write_failed`: for writing, moving and removing only; a file
+/// that can't be read is `config.unreadable`.
 fn failed(file: &Path, error: &std::io::Error) -> KaptoError {
     KaptoError::new(ErrorCode::LayoutWriteFailed)
         .detail(error.to_string())
@@ -570,5 +570,23 @@ mod tests {
 
         move_renamed(&file, &folder.join("gripper.toml"), "name = \"Gripper\"\n").unwrap();
         assert_eq!(entries(&folder), ["gripper.toml"]);
+    }
+
+    #[test]
+    fn a_layout_file_or_folder_that_cant_be_read_is_unreadable_not_unwritable() {
+        let folder = kapto_testkit::scratch("layouts-unreadable");
+        // A folder where the file should be: it is there, but can't be read.
+        let file = folder.join("wrist.toml");
+        std::fs::create_dir(&file).unwrap();
+        let problems = read(&file).unwrap_err();
+        assert_eq!(problems[0].code(), ErrorCode::ConfigUnreadable);
+        let (_, listed) = files(&folder).unwrap().pop().unwrap();
+        assert_eq!(listed.unwrap_err()[0].code(), ErrorCode::ConfigUnreadable);
+
+        // A file where the layouts folder should be.
+        let not_a_folder = folder.join("layouts");
+        std::fs::write(&not_a_folder, "").unwrap();
+        let problems = files(&not_a_folder).unwrap_err();
+        assert_eq!(problems[0].code(), ErrorCode::ConfigUnreadable);
     }
 }

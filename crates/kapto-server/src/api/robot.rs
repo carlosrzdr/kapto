@@ -89,7 +89,7 @@ pub(super) async fn create_layout(
         (status = 400, description = "The body isn't a layout", body = ApiError),
         (status = 404, description = "No such layout", body = ApiError),
         (status = 409, description = "The layout or its file breaks a rule of layout.toml, or Kapto runs no robot package", body = ApiError),
-        (status = 500, description = "The file can't be written", body = ApiError)
+        (status = 500, description = "The file can't be read or written", body = ApiError)
     )
 )]
 pub(super) async fn write_layout(
@@ -114,7 +114,7 @@ pub(super) async fn write_layout(
         (status = 400, description = "The body isn't a name", body = ApiError),
         (status = 404, description = "No such layout", body = ApiError),
         (status = 409, description = "The name is empty, too long or taken, its file breaks a rule of layout.toml, or Kapto runs no robot package", body = ApiError),
-        (status = 500, description = "The file can't be moved", body = ApiError)
+        (status = 500, description = "The file can't be read or moved", body = ApiError)
     )
 )]
 pub(super) async fn rename_layout(

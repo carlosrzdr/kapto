@@ -542,8 +542,29 @@ async fn a_layout_cant_be_saved_without_a_package_or_a_folder_to_write_it_in() {
         );
     }
 
-    // The configuration folder is a file: nothing can be written under it.
+    // The layouts folder reads, but the file can't be written: a folder
+    // stands where it is written to first, whole, before it is moved in.
     let api = arranged(&folder, Some("arm7"));
+    let layouts = folder.join("config/layouts/arm7");
+    std::fs::create_dir_all(layouts.join("default.toml.tmp")).unwrap();
+    let (status, error) = call(
+        api.clone(),
+        "PUT",
+        "/api/layouts/default",
+        Some(("application/json", SAVED)),
+    )
+    .await;
+    assert_eq!(
+        (status, &error["code"]),
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            &json!("layout.write_failed")
+        )
+    );
+
+    // The configuration folder is a file: the layout saved over can't even
+    // be read.
+    std::fs::remove_dir_all(folder.join("config")).unwrap();
     std::fs::write(folder.join("config"), "").unwrap();
     let (status, error) = call(
         api,
@@ -556,7 +577,7 @@ async fn a_layout_cant_be_saved_without_a_package_or_a_folder_to_write_it_in() {
         (status, &error["code"]),
         (
             StatusCode::INTERNAL_SERVER_ERROR,
-            &json!("layout.write_failed")
+            &json!("config.unreadable")
         )
     );
 }

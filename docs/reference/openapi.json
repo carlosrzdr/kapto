@@ -1814,7 +1814,7 @@
             }
           },
           "500": {
-            "description": "The file can't be written",
+            "description": "The file can't be read or written",
             "content": {
               "application/json": {
                 "schema": {
@@ -1938,7 +1938,7 @@
             }
           },
           "500": {
-            "description": "The file can't be moved",
+            "description": "The file can't be read or moved",
             "content": {
               "application/json": {
                 "schema": {
