@@ -59,12 +59,13 @@ interface already covers what the engine needs; a trait of Kapto's in
 front of it would be code of ours repeating it. The engine uses
 `object_store`'s `ObjectStore` and `MultipartStore` directly.
 
-The engine owns what no storage library does, because it is about
-episodes, not objects: which episodes are uploaded and when, the state of
-each episode's upload, the bandwidth cap and how many requests are in
-flight, retrying a file `object_store` gave up on, verification, the
-completeness marker, deleting local copies, progress, and errors with
-their cause codes. `object_store` owns the protocol: signing, each request
+The engine uploads one episode to one store, and owns what no storage
+library does, because it is about episodes, not objects: the bandwidth
+cap and how many requests are in flight, retrying a file `object_store`
+gave up on, verification, the completeness marker, progress, and errors
+with their cause codes. Which episodes are uploaded and when, and which
+local copies may be deleted, serve decides with its other jobs; each
+upload's state is in `kapto.db` (below). `object_store` owns the protocol: signing, each request
 and the parts of a multipart upload. Its own retries are turned off, and
 the engine tries each request again itself, with the backoff and attempts
 `[upload]` sets. A request then counts once however it failed, the engine
@@ -93,10 +94,11 @@ progress.
   with `upload.verify_failed`, its progress dropped so the next try sends
   it again from the start. A file sent in one run isn't read back for this.
 - **The stores.** `object_store` covers S3 and S3-compatible storage, GCS,
-  Azure, a local folder and memory (for tests). For SFTP, Google Drive and
-  the other services Apache OpenDAL covers, `object_store_opendal` (part
-  of OpenDAL) presents an OpenDAL backend as an `ObjectStore`; a storage
-  neither covers is one `ObjectStore` implementation.
+  Azure, a local folder and memory (for tests): a destination's URL is
+  `s3://`, `gs://`, `az://` or `file://`. For SFTP, Google Drive and the
+  other services Apache OpenDAL covers, `object_store_opendal` (part of
+  OpenDAL) presents an OpenDAL backend as an `ObjectStore` *(planned)*; a
+  storage neither covers is one `ObjectStore` implementation.
 - **Tested the same way for every store.** A conformance suite checks that
   a store does what the engine needs, run against `object_store`'s
   in-memory store wrapped to fail as the tests say, and against each real
@@ -173,8 +175,7 @@ a `_SUCCESS` object is written **last**, put only if absent, listing every
 file with its size and SHA-256. It is the bucket's completeness rule, on by
 default (`upload.marker`); turning it off is allowed but warned about. Its format is a spec in `docs/reference/` with a
 JSON Schema, additive only. An episode whose `_SUCCESS` already matches is
-skipped, never overwritten. Listing the markers is enough to rebuild the
-records if `kapto.db` is lost.
+skipped, never overwritten.
 
 **Every behaviour comes from `[upload]` in `kapto.toml`**: defaults, then
 each destination's overrides, resolved when an upload starts (the engine's
@@ -186,6 +187,12 @@ uploads that start after it.
   (finished with nothing lost, dropped or recovered and pre-flight passed)
   or `"accepted"` (no quality gate failed). Any episode can still be
   uploaded by hand.
+- A failed upload is tried again by itself after `retry_failed_after`
+  (an hour by default), when trying again may help: the destination
+  didn't answer (`upload.unreachable`), or a file didn't verify and is
+  sent again whole (`upload.verify_failed`). One that fails the same way
+  each time waits for someone to fix what its remedy names; any can be
+  retried by hand.
 - `delete_local`: `"when_disk_low"` (the default: when free space falls
   below `capture.disk_warn_below`, the level the UI warns at and the
   replay cache is emptied at, the oldest episodes already verified go
@@ -212,7 +219,8 @@ small probe object and deletes it.
 - A robot's episodes reach the user's storage with nothing to run beside
   Kapto, resume across network cuts and restarts, and arrive with a marker
   any consumer can trust. Adding a kind of storage is configuring one
-  `object_store` or OpenDAL backend, and its conformance run.
+  `object_store` backend (an OpenDAL one *(planned)*), and its conformance
+  run.
 - **`object_store`'s types appear in the engine's interface**, an
   exception to the rule that a library's types stay out of Kapto's traits:
   here the library's interface is the one wanted. Moving off `object_store`
