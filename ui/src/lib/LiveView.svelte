@@ -29,6 +29,7 @@
   import { camerasOf, Decoder, LATE_MS, type Shown, withCounts, withPicture, withSaid } from "./viewer/cameras";
   import { CameraWidths } from "./viewer/camera-widths";
   import { type Item, MarkLog } from "./viewer/marks";
+  import { OneAtATime } from "./viewer/one-at-a-time";
   import { OffThreadDecoder } from "./viewer/pictures-off-thread";
   import { frameAt, replayCamera, type ReplayCamera, steppedTo } from "./viewer/replay-cameras";
   import {
@@ -254,7 +255,7 @@
    */
   let keptShown = $state.raw<Shown[]>([]);
   /** The cameras whose kept picture is being asked for: one at a time each. */
-  const askingKept = new Set<number>();
+  const askingKept = new OneAtATime<number>();
   /** The moment each camera's kept picture was last asked for. */
   const keptAskedAt = new Map<number, number>();
 
@@ -272,37 +273,34 @@
     }
     for (const camera of cameras) {
       const stream = camera.stream;
-      if (askingKept.has(stream) || keptAskedAt.get(stream) === at) {
+      if (keptAskedAt.get(stream) === at) {
         continue;
       }
-      askingKept.add(stream);
-      keptAskedAt.set(stream, at);
-      asking
-        .picture(stream, at)
-        .then(async (kept) => {
-          const bitmap = kept.bytes.length > 0 ? await createImageBitmap(new Blob([kept.bytes], { type: "image/jpeg" })) : null;
-          if (replay || !paused) {
-            bitmap?.close();
-            return;
-          }
-          const live = cameras.find((each) => each.stream === stream);
-          if (!live) {
-            bitmap?.close();
-            return;
-          }
-          const before = keptShown.find((each) => each.stream === stream)?.bitmap;
-          const shown: Shown = bitmap
-            ? { ...live, bitmap, delayMs: null, unshown: null, keptAtMs: kept.receivedMs }
-            : { ...live, bitmap: null, delayMs: null, unshown: "No picture of this camera is kept from then", keptAtMs: null };
-          keptShown = [...keptShown.filter((each) => each.stream !== stream), shown];
-          before?.close();
-        })
-        // Not shown; asked for again once the moment shown moves.
-        .catch(() => {})
-        .finally(() => {
-          askingKept.delete(stream);
-          showKept();
-        });
+      askingKept.start(stream, () => {
+        keptAskedAt.set(stream, at);
+        return asking
+          .picture(stream, at)
+          .then(async (kept) => {
+            const bitmap = kept.bytes.length > 0 ? await createImageBitmap(new Blob([kept.bytes], { type: "image/jpeg" })) : null;
+            if (replay || !paused) {
+              bitmap?.close();
+              return;
+            }
+            const live = cameras.find((each) => each.stream === stream);
+            if (!live) {
+              bitmap?.close();
+              return;
+            }
+            const before = keptShown.find((each) => each.stream === stream)?.bitmap;
+            const shown: Shown = bitmap
+              ? { ...live, bitmap, delayMs: null, unshown: null, keptAtMs: kept.receivedMs }
+              : { ...live, bitmap: null, delayMs: null, unshown: "No picture of this camera is kept from then", keptAtMs: null };
+            keptShown = [...keptShown.filter((each) => each.stream !== stream), shown];
+            before?.close();
+          })
+          // Not shown; asked for again once the moment shown moves.
+          .catch(() => {});
+      }, showKept);
     }
   }
 
@@ -320,7 +318,7 @@
   let replayCameras: (ReplayCamera | undefined)[] = [];
   let replayShown = $state.raw<Shown[]>([]);
   /** The replay's cameras whose frame is being fetched: one at a time each. */
-  const fetching = new Set<number>();
+  const fetching = new OneAtATime<number>();
 
   /** Shows `opened`'s cameras, each from its first frame time, once the API gives them. */
   function openCameras(opened: Replaying) {
@@ -373,38 +371,38 @@
     }
     replayCameras.forEach((camera, index) => {
       const shown = replayShown[index];
-      if (!camera || !shown || fetching.has(index)) {
+      if (!camera || !shown) {
         return;
       }
       const n = frameAt(camera, at);
       if (n < 0 || shown.frame?.n === n) {
         return;
       }
-      fetching.add(index);
       const frame = { n, of: camera.timesMs.length };
-      getCameraPicture(opened.id, camera.name, n)
-        .then((picture) => createImageBitmap(picture))
-        .then((bitmap) => {
-          if (replay?.id !== opened.id) {
-            bitmap.close();
-            return;
-          }
-          const before = replayShown[index]?.bitmap;
-          replayShown = replayShown.map((each) =>
-            each.stream === index ? { ...each, bitmap, unshown: null, pictures: each.pictures + 1, frame } : each,
-          );
-          before?.close();
-        })
-        .catch((error: unknown) => {
-          // Not asked for again until the moment shown moves to another frame.
-          replayShown = replayShown.map((each) =>
-            each.stream === index ? { ...each, unshown: failureText(error), frame } : each,
-          );
-        })
-        .finally(() => {
-          fetching.delete(index);
-          showFrames();
-        });
+      fetching.start(
+        index,
+        () =>
+          getCameraPicture(opened.id, camera.name, n)
+            .then((picture) => createImageBitmap(picture))
+            .then((bitmap) => {
+              if (replay?.id !== opened.id) {
+                bitmap.close();
+                return;
+              }
+              const before = replayShown[index]?.bitmap;
+              replayShown = replayShown.map((each) =>
+                each.stream === index ? { ...each, bitmap, unshown: null, pictures: each.pictures + 1, frame } : each,
+              );
+              before?.close();
+            })
+            .catch((error: unknown) => {
+              // Not asked for again until the moment shown moves to another frame.
+              replayShown = replayShown.map((each) =>
+                each.stream === index ? { ...each, unshown: failureText(error), frame } : each,
+              );
+            }),
+        showFrames,
+      );
     });
   }
 

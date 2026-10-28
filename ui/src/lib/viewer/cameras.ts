@@ -3,6 +3,7 @@
 
 import type { LiveViewCounts } from "../api-types";
 import { count } from "../format";
+import { OneAtATime } from "./one-at-a-time";
 import type { CameraCounts, CameraSaid, Opening, Picture } from "./stream";
 
 /**
@@ -137,7 +138,9 @@ export function withSaid(cameras: Shown[], said: CameraSaid): Shown[] {
  * browser shows fewer pictures, never older ones.
  */
 export class Decoder {
-  private waiting = new Map<number, { picture: Picture; arrivedMs: number } | null>();
+  private readonly decoding = new OneAtATime<number>();
+  /** Each camera's newest picture, while the one before it is decoded. */
+  private readonly waiting = new Map<number, { picture: Picture; arrivedMs: number }>();
 
   constructor(
     private readonly decode: (picture: Picture) => Promise<ImageBitmap>,
@@ -146,21 +149,24 @@ export class Decoder {
 
   /** Decodes `picture`, which arrived at `arrivedMs`, once the camera's picture before it is decoded. */
   add(picture: Picture, arrivedMs: number) {
-    if (this.waiting.has(picture.stream)) {
-      this.waiting.set(picture.stream, { picture, arrivedMs });
-      return;
-    }
-    this.waiting.set(picture.stream, null);
-    this.decode(picture)
-      .then((bitmap) => this.decoded(picture, bitmap, arrivedMs))
-      // A picture the browser can't decode isn't shown; the next may be.
-      .catch(() => {})
-      .finally(() => {
-        const next = this.waiting.get(picture.stream);
-        this.waiting.delete(picture.stream);
+    const stream = picture.stream;
+    const started = this.decoding.start(
+      stream,
+      () =>
+        this.decode(picture)
+          .then((bitmap) => this.decoded(picture, bitmap, arrivedMs))
+          // A picture the browser can't decode isn't shown; the next may be.
+          .catch(() => {}),
+      () => {
+        const next = this.waiting.get(stream);
+        this.waiting.delete(stream);
         if (next) {
           this.add(next.picture, next.arrivedMs);
         }
-      });
+      },
+    );
+    if (!started) {
+      this.waiting.set(stream, { picture, arrivedMs });
+    }
   }
 }
