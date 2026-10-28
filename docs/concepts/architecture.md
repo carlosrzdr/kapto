@@ -201,7 +201,7 @@ read as streams ([recording format](../reference/recording.md#events-kaptoevents
 kept for late subscribers (a ROS 2 topic subscribed to as
 `transient_local`, such as `/tf_static`) may send them once, while
 capture idles between episodes. `cap-writer` keeps the newest of each
-such stream as it takes the batches, in every phase, in memory set aside
+publisher on such a stream as it takes the batches, in every phase, in memory set aside
 when capture starts (`kapto_capture::Kept`), and each episode starts with
 them, written at its start, with when they were received in the
 `kapto.carried` record ([recording format](../reference/recording.md#kaptocarried)).

@@ -46,10 +46,12 @@ that stream's first messages:
   until replaced. Others aren't kept.
 - **How many.** As many as the subscription's `depth`, newest last: each
   publisher on the topic keeps its own (several nodes may each publish
-  their fixed transforms on `/tf_static`), and a new one replaces the
+  their fixed transforms on `/tf_static`), and a new one replaces its
   oldest. Their memory, `depth` messages of the stream's
-  `max_message_bytes`, is set aside when capture starts; keeping one is a
-  copy, made by the writer thread as it writes the batch.
+  `max_message_bytes` for each of eight publishers, is set aside when
+  capture starts (a ninth takes the place of the one heard from least
+  recently, as for counting their messages); keeping one is a copy, made
+  by the writer thread as it writes the batch.
 - **As received, at the episode's start.** Each kept message is written
   with its payload and publish time as received, and the episode's start
   as its log time, so the episode's messages start at its start and ROS

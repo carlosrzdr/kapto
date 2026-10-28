@@ -79,6 +79,12 @@ per_message_ns = 25
 per_kib_ns = 250
 reason = "For a stream with a pre-roll, the writer copies each message into its ring set aside at startup and notes where it is: a copy of its bytes and a few stores, the oldest let go of in place."
 
+[stage.kept_keep]
+per_batch_ns = 50
+per_message_ns = 25
+per_kib_ns = 250
+reason = "For a stream kept for late subscribers, the writer copies each message into its publisher's slots set aside at startup: a copy of its bytes and a few stores, its oldest let go of in place."
+
 [stage."timestamp/monotonic_now"]
 per_batch_ns = 50
 reason = "One clock read through the vDSO, once per batch."

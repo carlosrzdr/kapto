@@ -24,9 +24,9 @@ use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
 use kapto_capture::tap::frames::{FrameConfig, frames};
 use kapto_capture::tap::{TapConfig, tap};
 use kapto_capture::{
-    Accounting, Batch, ChannelSpec, Compression, LossCounters, LossDetection, PreRoll,
-    PreRollStream, Publication, Recording, RingConfig, SimulatedNow, StreamIndex, WriterConfig,
-    ring,
+    Accounting, Batch, ChannelSpec, Compression, Kept, KeptStream, LossCounters, LossDetection,
+    PreRoll, PreRollStream, Publication, Recording, RingConfig, SimulatedNow, StreamIndex,
+    WriterConfig, ring,
 };
 use kapto_core::ByteOrder;
 use kapto_core::clock::monotonic_now;
@@ -327,6 +327,30 @@ fn pre_roll_hold(c: &mut Criterion) {
     group.finish();
 }
 
+/// Keeping the newest message of every stream, as if each were kept for
+/// late subscribers, as the writer does with each batch: the worst case,
+/// where in practice only a few slow streams (`/tf_static`) are.
+fn kept_keep(c: &mut Criterion) {
+    let mut group = c.benchmark_group("kept_keep");
+    for (messages, size) in grid() {
+        group.throughput(Throughput::Elements(messages as u64));
+        group.bench_function(id(messages, size), |b| {
+            let streams: Vec<KeptStream> = (0..STREAMS)
+                .map(|stream| KeptStream {
+                    stream,
+                    depth: 1,
+                    max_message_len: size,
+                })
+                .collect();
+            let mut kept = Kept::new(&streams);
+            let mut next_sequence = vec![0_u32; usize::from(STREAMS)];
+            let batch = batch(messages, size, &mut next_sequence, With::Publication);
+            b.iter(|| kept.keep(&batch));
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     stages,
     hand_off,
@@ -334,6 +358,7 @@ criterion_group!(
     mcap_write,
     tap_offer,
     pre_roll_hold,
+    kept_keep,
     timestamps
 );
 criterion_main!(stages);

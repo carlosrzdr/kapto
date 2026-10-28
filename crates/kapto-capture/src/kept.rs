@@ -6,9 +6,13 @@
 //! sent it begins.
 //!
 //! The writer thread keeps them as it takes each batch, while an episode is
-//! recorded and while capture idles between episodes. Their memory is set
-//! aside once, for as many messages per stream as its subscription keeps;
-//! keeping one is a copy into it, the oldest giving way to the newest.
+//! recorded and while capture idles between episodes. Each of a stream's
+//! publishers keeps its own, as ROS 2 keeps them for a late subscriber:
+//! several nodes may each publish their fixed transforms on `/tf_static`,
+//! and one's newest never pushes out another's. Their memory is set aside
+//! once, for as many messages per publisher as the stream's subscription
+//! keeps; keeping one is a copy into it, the publisher's oldest giving way
+//! to its newest.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,13 +20,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use kapto_core::RecvTime;
 
 use crate::batch::{Batch, StreamIndex};
+use crate::loss::PUBLISHERS;
 
 /// One stream whose messages are kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptStream {
     /// The stream.
     pub stream: StreamIndex,
-    /// How many of its newest messages are kept.
+    /// How many of its newest messages are kept, per publisher.
     pub depth: usize,
     /// The largest message it sends, in bytes.
     pub max_message_len: usize,
@@ -52,14 +57,31 @@ impl KeptHeld {
     }
 }
 
+/// A stream's kept messages, by the place of the publisher that sent them,
+/// in the order the stream's publishers were first heard.
 #[derive(Debug)]
 struct Slots {
     stream: StreamIndex,
+    publishers: [Ring; PUBLISHERS],
+}
+
+/// One publisher's newest messages.
+#[derive(Debug)]
+struct Ring {
     messages: Box<[Message]>,
     /// Where the next message goes.
     next: usize,
     /// How many are kept so far, up to `messages.len()`.
     held: usize,
+}
+
+impl Ring {
+    /// Its `offset`th message kept, oldest first.
+    fn get(&self, offset: usize) -> Option<&Message> {
+        let depth = self.messages.len();
+        let oldest = (self.next + depth - self.held) % depth;
+        (offset < self.held).then(|| &self.messages[(oldest + offset) % depth])
+    }
 }
 
 #[derive(Debug)]
@@ -84,7 +106,8 @@ pub struct KeptMessage<'a> {
 }
 
 impl Kept {
-    /// Sets aside the memory for `streams`, each of `depth` messages.
+    /// Sets aside the memory for `streams`, each of `depth` messages for
+    /// each of as many publishers as are told apart.
     #[must_use]
     pub fn new(streams: &[KeptStream]) -> Self {
         let count = streams
@@ -100,16 +123,18 @@ impl Kept {
                 by_stream[usize::from(kept.stream)] = Some(place);
                 Slots {
                     stream: kept.stream,
-                    messages: (0..kept.depth.max(1))
-                        .map(|_| Message {
-                            data: vec![0; kept.max_message_len].into_boxed_slice(),
-                            len: 0,
-                            received: RecvTime::from_nanos(0),
-                            source_time: None,
-                        })
-                        .collect(),
-                    next: 0,
-                    held: 0,
+                    publishers: std::array::from_fn(|_| Ring {
+                        messages: (0..kept.depth.max(1))
+                            .map(|_| Message {
+                                data: vec![0; kept.max_message_len].into_boxed_slice(),
+                                len: 0,
+                                received: RecvTime::from_nanos(0),
+                                source_time: None,
+                            })
+                            .collect(),
+                        next: 0,
+                        held: 0,
+                    }),
                 }
             })
             .collect();
@@ -133,7 +158,8 @@ impl Kept {
         self.streams.is_empty()
     }
 
-    /// Keeps each message of `batch` whose stream is kept.
+    /// Keeps each message of `batch` whose stream is kept, among its
+    /// publisher's.
     pub fn keep(&mut self, batch: &Batch) {
         if self.streams.is_empty() {
             return;
@@ -142,8 +168,13 @@ impl Kept {
             let Some(Some(place)) = self.by_stream.get(usize::from(stream)) else {
                 continue;
             };
-            let slots = &mut self.streams[*place];
-            let message = &mut slots.messages[slots.next];
+            let Some(ring) = self.streams[*place]
+                .publishers
+                .get_mut(usize::from(batch.publisher(index)))
+            else {
+                continue;
+            };
+            let message = &mut ring.messages[ring.next];
             // Its slots are those of the ring its stream goes through, so a
             // message in a batch always fits; never written past them.
             debug_assert!(
@@ -155,30 +186,38 @@ impl Kept {
             message.len = len;
             message.received = batch.recv_time();
             message.source_time = batch.source_time(index);
-            slots.next = (slots.next + 1) % slots.messages.len();
-            if slots.held == 0
+            ring.next = (ring.next + 1) % ring.messages.len();
+            if ring.held == 0
                 && let Some(held) = self.held.0.get(usize::from(stream))
             {
                 held.store(true, Ordering::Relaxed);
             }
-            slots.held = (slots.held + 1).min(slots.messages.len());
+            ring.held = (ring.held + 1).min(ring.messages.len());
         }
     }
 
-    /// Every message kept, stream by stream in the order given, oldest
-    /// first.
+    /// Every message kept, stream by stream in the order given, each
+    /// stream's oldest first whichever publisher sent it.
     pub fn messages(&self) -> impl Iterator<Item = KeptMessage<'_>> {
         self.streams.iter().flat_map(|slots| {
-            let depth = slots.messages.len();
-            let oldest = (slots.next + depth - slots.held) % depth;
-            (0..slots.held).map(move |offset| {
-                let message = &slots.messages[(oldest + offset) % depth];
-                KeptMessage {
+            // How many of each publisher's are given so far: the next one
+            // given is the oldest of those left.
+            let mut given = [0; PUBLISHERS];
+            std::iter::from_fn(move || {
+                let (publisher, message) = slots
+                    .publishers
+                    .iter()
+                    .zip(given)
+                    .enumerate()
+                    .filter_map(|(publisher, (ring, given))| Some((publisher, ring.get(given)?)))
+                    .min_by_key(|(_, message)| message.received)?;
+                given[publisher] += 1;
+                Some(KeptMessage {
                     stream: slots.stream,
                     payload: &message.data[..message.len],
                     received: message.received,
                     source_time: message.source_time,
-                }
+                })
             })
         })
     }
@@ -239,6 +278,36 @@ mod tests {
                 (2, b"lidar".to_vec(), 20),
                 (0, b"map2".to_vec(), 20)
             ]
+        );
+    }
+
+    #[test]
+    fn each_publisher_keeps_its_own_newest_and_all_are_given_oldest_first() {
+        let mut store = Kept::new(&[KeptStream {
+            stream: 0,
+            depth: 1,
+            max_message_len: 16,
+        }]);
+        let from = |at, messages: &[(u8, &[u8])]| {
+            let mut batch = Batch::new(8, 16);
+            batch.set_recv_time(RecvTime::from_nanos(at));
+            for (publisher, payload) in messages {
+                let publication = crate::Publication {
+                    publisher: *publisher,
+                    number: 0,
+                };
+                assert!(batch.push_from_publisher(0, payload, 1, publication));
+            }
+            batch
+        };
+        // Two nodes each send their fixed transforms once, then the first
+        // sends its again: the second's are still kept, and given first.
+        store.keep(&from(10, &[(0, b"base")]));
+        store.keep(&from(20, &[(1, b"camera")]));
+        store.keep(&from(30, &[(0, b"base2")]));
+        assert_eq!(
+            kept(&store),
+            [(0, b"camera".to_vec(), 20), (0, b"base2".to_vec(), 30)]
         );
     }
 

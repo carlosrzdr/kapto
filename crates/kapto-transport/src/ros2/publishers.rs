@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Telling apart a topic's publishers by the IDs their messages carry, so
-//! each publisher's count of its messages can be followed on its own.
+//! each publisher's count of its messages can be followed on its own, and
+//! each one's newest messages kept for later episodes.
 
 use kapto_capture::loss::PUBLISHERS;
 

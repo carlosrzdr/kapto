@@ -263,13 +263,16 @@ impl Node {
         )?;
         let published = u64::try_from(self.info.source_timestamp).unwrap_or(0);
         // A middleware without the publisher's count gives the largest
-        // number (or none, 0) instead.
+        // number (or none, 0) instead: its publisher is still told apart,
+        // to keep each one's messages, but has no count to follow.
         let number = self.info.publication_sequence_number;
-        let place = (number != 0 && number != u64::MAX)
-            .then(|| publishers.index(&self.info.publisher_gid.data))
-            .flatten();
-        let publisher_replaced = place.is_some_and(|(_, replaced)| replaced);
-        let publication = place.map(|(publisher, _)| Publication { publisher, number });
+        let counted = number != 0 && number != u64::MAX;
+        let place = publishers.index(&self.info.publisher_gid.data);
+        let publisher_replaced = counted && place.is_some_and(|(_, replaced)| replaced);
+        let publication = place.map(|(publisher, _)| Publication {
+            publisher,
+            number: if counted { number } else { 0 },
+        });
         if buffer.buffer.is_null() || buffer.buffer_length == 0 {
             return Ok(Some(Taken {
                 message: &[],
@@ -297,7 +300,8 @@ pub(super) struct Taken<'a> {
     /// The time its publisher gave it, nanoseconds since the Unix epoch on
     /// the publisher's clock; 0 if the middleware has none.
     pub(super) published: u64,
-    /// Which publisher sent it and its count of it, if the middleware says.
+    /// Which publisher sent it, and its count of it, 0 if the middleware
+    /// keeps none.
     pub(super) publication: Option<Publication>,
     /// Whether its publisher, new, took the place of another, every place
     /// being taken: said, as its stream's count of it changes hands.

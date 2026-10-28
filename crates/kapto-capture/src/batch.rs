@@ -10,7 +10,8 @@ pub type StreamIndex = u16;
 
 /// Where a message stands in what its publisher sent: which of its
 /// stream's publishers sent it, and that publisher's count of it, from 1.
-/// A ROS 2 middleware may give it with every message.
+/// A ROS 2 middleware may give it with every message, the count only if it
+/// keeps one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Publication {
     /// Which of the stream's publishers, in the order they were first heard.
@@ -70,10 +71,13 @@ pub struct Batch {
     /// so transports without source times never touch it.
     source_times: Box<[u64]>,
     any_source_time: bool,
-    /// Each message's place in what its publisher sent; a number of 0 for
-    /// none. Kept as the source times are, once a message has one.
+    /// Each message's place in what its publisher sent: publisher 0 and a
+    /// number of 0 for none. Kept as the source times are, once a message
+    /// has one.
     publications: Box<[Publication]>,
     any_publication: bool,
+    /// Whether any of them came with its publisher's count.
+    any_numbered: bool,
     /// The gaps loss detection found in the batch's messages: per stream,
     /// one before its first and one between the others, so never more than
     /// it has messages.
@@ -104,6 +108,7 @@ impl Batch {
             any_source_time: false,
             publications: vec![Publication::default(); capacity].into_boxed_slice(),
             any_publication: false,
+            any_numbered: false,
             gaps: vec![
                 Gap {
                     stream: 0,
@@ -276,6 +281,7 @@ impl Batch {
             self.any_publication = true;
         }
         self.publications[self.len - 1] = publication;
+        self.any_numbered |= publication.number != 0;
         true
     }
 
@@ -291,6 +297,18 @@ impl Batch {
             .and_then(|publications| publications.get(index))
             .copied()
             .filter(|publication| publication.number != 0)
+    }
+
+    /// Which of its stream's publishers sent message `index`, in the order
+    /// they were first heard: 0 if it wasn't said, as for a stream with one.
+    #[must_use]
+    pub fn publisher(&self, index: usize) -> u8 {
+        if !self.any_publication || index >= self.len {
+            return 0;
+        }
+        self.publications
+            .get(index)
+            .map_or(0, |publication| publication.publisher)
     }
 
     /// The time message `index` was given by its source, in nanoseconds
@@ -319,7 +337,7 @@ impl Batch {
     /// Whether any message in it came with its publisher's count of it.
     #[must_use]
     pub fn has_publications(&self) -> bool {
-        self.any_publication
+        self.any_numbered
     }
 
     /// Whether any message in it was given a source time.
@@ -381,6 +399,7 @@ impl Batch {
         self.stopped = crate::post_roll::NOT_STOPPED;
         self.any_source_time = false;
         self.any_publication = false;
+        self.any_numbered = false;
     }
 }
 
@@ -540,6 +559,27 @@ mod tests {
         batch.clear();
         assert!(batch.push_with_source_time(0, b"d", 7));
         assert_eq!(batch.publication(0), None, "not the earlier message's");
+    }
+
+    #[test]
+    fn a_message_says_its_publisher_without_its_count_and_counts_only_when_given() {
+        let mut batch = Batch::new(3, 8);
+        assert!(batch.push(0, b"a"));
+        let uncounted = Publication {
+            publisher: 3,
+            number: 0,
+        };
+        assert!(batch.push_from_publisher(0, b"b", 6, uncounted));
+        assert_eq!(
+            (batch.publisher(0), batch.publisher(1), batch.publisher(2)),
+            (0, 3, 0),
+            "none said is the first's"
+        );
+        assert_eq!(batch.publication(1), None, "no count to follow");
+        assert!(!batch.has_publications());
+        batch.clear();
+        assert!(batch.push(0, b"c"));
+        assert_eq!(batch.publisher(0), 0, "not the earlier message's");
     }
 
     #[test]
