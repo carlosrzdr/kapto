@@ -1,4 +1,4 @@
-# Cameras in replay
+# Cameras in replay are read from the recording by its indexes, frame by frame
 
 ## Context
 

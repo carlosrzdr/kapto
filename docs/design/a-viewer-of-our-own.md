@@ -41,9 +41,9 @@ replay.** Forward kinematics is Kapto's own and shared with the checks.
   nothing of it is drawn: the poses are kept, so it is right the moment a
   panel shows it again.
 - **The browser never reads robot files.** The server sends the robot as a
-  scene: each link, its visual shapes (boxes, cylinders, spheres, meshes),
-  their colours and where they sit, from the robot model Kapto already
-  loads. Meshes go as plain triangles (positions, normals, indices) in a
+  scene: each link, its visual shapes (boxes, cylinders, spheres, capsules,
+  meshes), their colours and where they sit, from the robot model Kapto
+  already loads. Meshes go as plain triangles (positions, normals, indices) in a
   small binary form, converted once by Kapto's mesh loader, so the page needs
   no loader for any mesh format. A replay's scene is the robot its recording
   carries ([recordings carry what they were recorded with](recordings-carry-what-they-were-recorded-with.md)).

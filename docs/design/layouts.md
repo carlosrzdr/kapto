@@ -1,4 +1,4 @@
-# Layouts
+# Layouts are columns of panels in TOML, the operator's own over the defaults
 
 ## Context
 
@@ -50,7 +50,8 @@ declares.**
   `title`, shown in place of the one made from what it shows. A layout
   saved by the UI starts with its `name`; a package's own needs none. The
   timeline and the mark bar are always there, under everything. The side
-  panel (episodes, live, system, settings) folds to a strip of its tabs'
+  panel (Live, Episodes, Uploads, Robot, System, the last with the
+  settings) folds to a strip of its tabs'
   icons, by a button on its edge or a key, remembered per browser, so the
   view takes the page's width; the header, with the health chip and
   Record, stays.
@@ -110,7 +111,9 @@ declares.**
   opens on that one, else *Default*, else *Package's*, else *Made from
   roles*.
 - **Reading one.** A layout that doesn't parse is reported with its file
-  and line (`config.*` cause codes) and the next one is used. A panel
+  and line (`layout.*` cause codes for its own mistakes, such as an
+  unknown key or a name too long, `config.*` for a value of the wrong
+  kind) and the next one is used. A panel
   naming what the package doesn't have is shown as a placeholder saying
   what is missing, with the rest of the layout around it.
 - **Editing one**: with *Arrange*, on the view itself, panels are added
@@ -158,8 +161,9 @@ declares.**
 - An operator sees whether anything is wrong without reading the side
   panel, and the side panel can stay on Episodes during a session.
 - One ranking of problems to keep in step with what the status can say: a
-  new kind of problem must be given a rank, checked by a test that every
-  cause code the status can carry has one.
+  new kind of problem must be given a rank, as the type checker refuses a
+  problem of a kind without one, and a test checks that every pre-flight
+  check's cause code has words in the chip.
 
 ## Alternatives considered
 

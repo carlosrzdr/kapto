@@ -1,4 +1,4 @@
-# Cameras in the live view
+# Cameras reach the live view as each one's newest frame, over a socket of their own
 
 ## Context
 
@@ -83,9 +83,10 @@ JPEG, and sends it to each page over the live view's WebSocket.**
 - **The tap thread sends it.** It writes each frame offered, with its
   stream and receive time, to the bridge's frame socket
   (`viewer.frame_socket`, beside the tap socket), a Unix stream socket,
-  without blocking: a frame written in part is finished before another is
-  started, and meanwhile only the newest frame of each camera waits; older
-  ones are skipped and counted. With no bridge listening, frames are
+  in what is left of each of its send intervals and never longer, so the
+  samples are never late: a frame written in part is finished before
+  another is started, and meanwhile only the newest frame of each camera
+  waits; older ones are skipped and counted. With no bridge listening, frames are
   counted as not sent and the tap carries on.
 - **The bridge takes the picture out.** It reads each frame as its stream
   declares it: a `CompressedImage`'s `format` and `data`, an `Image`'s
@@ -108,28 +109,33 @@ JPEG, and sends it to each page over the live view's WebSocket.**
   waiting a moment while one is dragged and rounding the width up to a
   step, so a drag doesn't ask once per movement. The bridge keeps one
   pixel in so many across and down, as for the history, choosing the step
-  so the picture is never narrower than that panel; until a page says, and
-  for a panel wider than the camera, the picture is whole. The pixels left
+  so the picture is never narrower than that panel, nor than 160 pixels
+  however narrow the panel; until a page says, and for a panel wider than
+  the camera, the picture is whole. The pixels left
   out are dropped, not blended: a picture made smaller can show jagged
   edges, and a replay shows the frame whole. If the camera's
   thinned history is due one, it is made from the frame's pixels, small
   first (below); a frame neither wants is counted as not encoded. With no
-  page open, only the history's small pictures are made, and a page
-  connecting is sent its first picture from the next frame. One thread encodes for
+  page open, only the history's small pictures are made of raw frames. A
+  page connecting is sent each camera's newest picture at once: always a
+  compressed camera's, which is passed on whether or not a page is open,
+  but a raw camera's only while another page is open; otherwise its first
+  comes from the camera's next frame. One thread encodes for
   every camera, as it reads: while it does, capture keeps only each
   camera's newest frame waiting, so the pictures shown stay current. A
   compressed picture costs nothing to pass on, and is passed on as it is
   read.
 - **A page's cameras share its pictures.** The bridge sends each page at
-  most `viewer.page_pictures` pictures a second across all its cameras (60
-  by default), each camera an even share, never more than
+  most `viewer.page_pictures` pictures a second across the cameras it
+  draws (60 by default), each an even share, never more than
   `viewer.camera_max_fps`: 30 each with two cameras, 12 each with five. A
   camera's picture is sent to a page once its share's interval has passed
   since that camera's last one to the page; until then only its newest
   waits, newer ones replacing it, so a page always gets the newest picture
   and never a backlog. Pictures held back this way are counted per camera
   as thinned for the page, apart from those dropped because the page was
-  slow. The share is the bridge's, per page: capture's cap stays per
+  slow. A camera the page says it draws at no width, in no panel shown,
+  is sent nothing and takes no share. The share is the bridge's, per page: capture's cap stays per
   camera, as it bounds the copies on the recording path, and two pages
   with different cameras open don't hold each other back.
 - **The page draws it.** Each picture goes to a page on the live view's
@@ -137,10 +143,12 @@ JPEG, and sends it to each page over the live view's WebSocket.**
   samples: the camera's position among the streams, when Kapto received
   the frame, its size, and the JPEG. The page decodes it with the
   browser's own decoder, in a worker off its main thread, and draws the
-  newest one per camera. As for every
-  message to a page, each page has room for a few; a picture that doesn't
-  fit is dropped for that page and counted, and the bridge never waits on
-  a page.
+  newest one per camera. Pictures don't queue behind the frames: each
+  camera has one picture waiting per page, a newer one replacing it, and
+  one replaced after being due for more than 100 ms is counted as dropped
+  for that page, the page being slow. Each page's own thread writes them,
+  and lets go of a page that takes more than 2 s to take one, so the
+  bridge never waits on a page.
 - **Counted end to end.** Per camera: frames offered, skipped by the
   writer, skipped or not sent by the tap, encoded and sent by the bridge,
   dropped for a page. The live view's health shows them, as it shows
@@ -220,7 +228,7 @@ JPEG, and sends it to each page over the live view's WebSocket.**
 - With no page open, capture copies 5 frames a second per camera instead
   of 30, a sixth of the memory traffic, the history unchanged. A page that
   opens gets the full rate from the next answer, within one frame
-  interval, its first picture coming as today from the next frame.
+  interval, a raw camera's first picture coming from its next frame.
 - The frame socket carries a few bytes the other way, versioned with the
   frames' wire format, so a bridge and capture of different builds refuse
   each other as they already do.
