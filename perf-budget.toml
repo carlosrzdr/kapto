@@ -19,6 +19,12 @@ per_message_ns = 600
 per_kib_ns = 300
 reason = "One readiness wait and a few batched system calls per batch; the kernel copies each datagram into its slot."
 
+[stage.tcp_receive]
+per_batch_ns = 6_000
+per_message_ns = 700
+per_kib_ns = 200
+reason = "One readiness wait and one read of what the socket holds per wake; each message is cut out of the bytes by its framing and copied into its slot."
+
 [stage.hand_off]
 per_batch_ns = 300
 per_message_ns = 5
