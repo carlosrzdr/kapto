@@ -138,16 +138,6 @@ pub(crate) fn scale_and_unit_problems(
     problems
 }
 
-/// The order of a number's bytes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Endianness {
-    /// Least significant byte first, as on x86 and most ARM systems.
-    #[default]
-    Little,
-    /// Most significant byte first, as in network protocols.
-    Big,
-}
-
 /// One decoded value.
 ///
 /// Integers stay integers unless the field has a scale, so 64-bit counters

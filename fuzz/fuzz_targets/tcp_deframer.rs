@@ -7,7 +7,8 @@
 
 #![no_main]
 
-use kapto_transport::tcp::{Deframer, Framing, LengthOrder};
+use kapto_core::ByteOrder;
+use kapto_transport::tcp::{Deframer, Framing};
 use libfuzzer_sys::arbitrary::{Result, Unstructured};
 use libfuzzer_sys::fuzz_target;
 
@@ -54,9 +55,9 @@ fn framing(input: &mut Unstructured<'_>) -> Result<Framing> {
                 length_offset,
                 length_bytes,
                 order: if input.arbitrary()? {
-                    LengthOrder::Big
+                    ByteOrder::Big
                 } else {
-                    LengthOrder::Little
+                    ByteOrder::Little
                 },
                 includes_header: input.arbitrary()?,
             }
@@ -114,8 +115,8 @@ fn allowed(framing: &Framing, max_frame: usize, frame: &[u8]) {
             let mut length = 0_u64;
             let mut add = |byte: &u8| length = (length << 8) | u64::from(*byte);
             match order {
-                LengthOrder::Big => field.iter().for_each(&mut add),
-                LengthOrder::Little => field.iter().rev().for_each(&mut add),
+                ByteOrder::Big => field.iter().for_each(&mut add),
+                ByteOrder::Little => field.iter().rev().for_each(&mut add),
             }
             let header = *header_bytes as u64;
             let total = if *includes_header {

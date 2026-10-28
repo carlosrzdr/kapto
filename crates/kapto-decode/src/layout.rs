@@ -10,12 +10,11 @@
 use std::collections::BTreeSet;
 
 use kapto_core::name::is_name;
-use kapto_core::{ErrorCode, KaptoError};
+use kapto_core::{ByteOrder, ErrorCode, KaptoError};
 
 use crate::Decoder;
 use crate::field::{
-    DecodeError, Endianness, FieldDescription, ScalarType, Value, scale_and_unit_problems,
-    seconds_to_nanos,
+    DecodeError, FieldDescription, ScalarType, Value, scale_and_unit_problems, seconds_to_nanos,
 };
 
 /// The largest UDP payload: no field may end beyond it.
@@ -34,7 +33,7 @@ pub struct FieldSpec {
     /// Number of values, one after another: 1 for a single value.
     pub count: usize,
     /// Byte order of each value.
-    pub endianness: Endianness,
+    pub endianness: ByteOrder,
     /// Multiplier applied to each value, e.g. `0.001` for a value sent in
     /// thousandths. Scaled values are floats. Not allowed on `bool`.
     pub scale: Option<f64>,
@@ -51,7 +50,7 @@ impl FieldSpec {
             ty,
             offset,
             count: 1,
-            endianness: Endianness::Little,
+            endianness: ByteOrder::Little,
             scale: None,
             unit: None,
         }
@@ -168,7 +167,7 @@ fn problems(field: &FieldSpec, names: &mut BTreeSet<String>) -> Vec<String> {
 struct Read {
     offset: usize,
     ty: ScalarType,
-    endianness: Endianness,
+    endianness: ByteOrder,
     scale: Option<f64>,
     /// For a moment: an `i64` of nanoseconds, not an `f64` of seconds.
     nanos: bool,
@@ -230,8 +229,8 @@ macro_rules! number {
     ($ty:ty, $payload:expr, $read:expr) => {{
         let raw = bytes::<{ size_of::<$ty>() }>($payload, $read.offset)?;
         match $read.endianness {
-            Endianness::Little => <$ty>::from_le_bytes(raw),
-            Endianness::Big => <$ty>::from_be_bytes(raw),
+            ByteOrder::Little => <$ty>::from_le_bytes(raw),
+            ByteOrder::Big => <$ty>::from_be_bytes(raw),
         }
     }};
 }
@@ -332,7 +331,7 @@ mod tests {
         let decoder = StructLayout {
             fields: vec![
                 FieldSpec {
-                    endianness: Endianness::Big,
+                    endianness: ByteOrder::Big,
                     ..FieldSpec::new("count", ScalarType::U16, 0)
                 },
                 FieldSpec::new("offset", ScalarType::I32, 2),
@@ -516,7 +515,7 @@ mod tests {
     #[derive(Clone, Debug)]
     struct Generated {
         ty: ScalarType,
-        endianness: Endianness,
+        endianness: ByteOrder,
         raw: Vec<u64>,
     }
 
@@ -529,22 +528,22 @@ mod tests {
             .prop_map(|(ty, big, raw)| Generated {
                 ty,
                 endianness: if big {
-                    Endianness::Big
+                    ByteOrder::Big
                 } else {
-                    Endianness::Little
+                    ByteOrder::Little
                 },
                 raw,
             })
     }
 
     /// Writes one value as the layout expects, independently of the decoder.
-    fn write(ty: ScalarType, endianness: Endianness, raw: u64, out: &mut Vec<u8>) {
+    fn write(ty: ScalarType, endianness: ByteOrder, raw: u64, out: &mut Vec<u8>) {
         let size = ty.size();
         let raw = if ty == ScalarType::Bool { raw & 1 } else { raw };
         let little = raw.to_le_bytes();
         match endianness {
-            Endianness::Little => out.extend(&little[..size]),
-            Endianness::Big => out.extend(little[..size].iter().rev()),
+            ByteOrder::Little => out.extend(&little[..size]),
+            ByteOrder::Big => out.extend(little[..size].iter().rev()),
         }
     }
 

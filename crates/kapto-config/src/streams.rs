@@ -51,10 +51,10 @@ use std::net::{IpAddr, SocketAddr};
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
-use kapto_core::{ErrorCode, KaptoError, StreamId};
+use kapto_core::{ByteOrder, ErrorCode, KaptoError, StreamId};
 use kapto_decode::cdr::assemble;
 use kapto_decode::{
-    CdrLayout, Endianness, FieldSpec, PathField, PathFormat, PathLayout, ScalarType, StructLayout,
+    CdrLayout, FieldSpec, PathField, PathFormat, PathLayout, ScalarType, StructLayout,
 };
 use toml_edit::{Document, Item, TableLike};
 
@@ -203,15 +203,6 @@ pub enum SequenceType {
     U32,
     /// `"u64"`
     U64,
-}
-
-/// The order of a number's bytes (`byte_order = "little"`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ByteOrder {
-    /// `"little"`: least significant byte first.
-    Little,
-    /// `"big"`: most significant byte first.
-    Big,
 }
 
 /// The longest pre-roll or post-roll a stream may have, in seconds.
@@ -944,7 +935,7 @@ impl Reader<'_> {
             table,
             path,
             "byte_order",
-            &[("little", Endianness::Little), ("big", Endianness::Big)],
+            &[("little", ByteOrder::Little), ("big", ByteOrder::Big)],
         );
         let scale = self.float(table, path, "scale");
         let unit = self.parsed::<String>(table, path, "unit", "a text value, e.g. \"rad\"");
@@ -1710,7 +1701,7 @@ mod tests {
                 FieldSpec::new("sequence", ScalarType::U32, 0),
                 FieldSpec {
                     count: 7,
-                    endianness: Endianness::Big,
+                    endianness: ByteOrder::Big,
                     scale: Some(0.001),
                     unit: Some("rad".to_owned()),
                     ..FieldSpec::new("joint_positions", ScalarType::I32, 4)

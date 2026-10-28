@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use criterion::{BatchSize, BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use kapto_capture::loss::{ByteOrder, RateGap, SequenceField, SequenceWidth};
+use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
 use kapto_capture::tap::frames::{FrameConfig, frames};
 use kapto_capture::tap::{TapConfig, tap};
 use kapto_capture::{
@@ -28,6 +28,7 @@ use kapto_capture::{
     PreRollStream, Publication, Recording, RingConfig, SimulatedNow, StreamIndex, WriterConfig,
     ring,
 };
+use kapto_core::ByteOrder;
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ClockMap, ClockSample, StreamId};
 

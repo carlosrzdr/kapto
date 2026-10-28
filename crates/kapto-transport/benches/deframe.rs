@@ -15,7 +15,8 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use kapto_transport::{Framing, LengthOrder, tcp::Deframer};
+use kapto_core::ByteOrder;
+use kapto_transport::{Framing, tcp::Deframer};
 
 /// The bytes of one read, as the TCP transport asks for.
 const READ: usize = 64 * 1024;
@@ -67,7 +68,7 @@ fn tcp_deframe(c: &mut Criterion) {
                 header_bytes: 4,
                 length_offset: 0,
                 length_bytes: 4,
-                order: LengthOrder::Big,
+                order: ByteOrder::Big,
                 includes_header: false,
             },
         ),

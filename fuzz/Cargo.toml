@@ -17,6 +17,7 @@ members = ["."]
 
 [dependencies]
 kapto-capture = { path = "../crates/kapto-capture", version = "0.0.0" }
+kapto-core = { path = "../crates/kapto-core", version = "0.0.0" }
 kapto-decode = { path = "../crates/kapto-decode", version = "0.0.0" }
 kapto-transport = { path = "../crates/kapto-transport", version = "0.0.0" }
 # libFuzzer, the engine `cargo fuzz` drives, and `arbitrary` for cutting

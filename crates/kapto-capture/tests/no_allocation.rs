@@ -160,8 +160,9 @@ fn dropping_messages_when_the_writer_is_stalled_never_allocates() {
 fn counting_received_and_lost_messages_never_allocates() {
     use std::sync::Arc;
 
-    use kapto_capture::loss::{ByteOrder, RateGap, SequenceField, SequenceWidth};
+    use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
     use kapto_capture::{Accounting, Batch, LossCounters, LossDetection, Publication};
+    use kapto_core::ByteOrder;
     use kapto_core::RecvTime;
 
     let counters = Arc::new(LossCounters::new(2));

@@ -31,7 +31,7 @@ use crate::post_roll::PostRoll;
 use crate::simulated::SimulatedNow;
 
 pub use rate::{RateGap, RateGapDetector, Sent};
-pub use sequence::{ByteOrder, SequenceField, SequenceTracker, SequenceWidth};
+pub use sequence::{SequenceField, SequenceTracker, SequenceWidth};
 
 /// How a stream's upstream loss can be detected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -620,6 +620,8 @@ impl Accounting {
 
 #[cfg(test)]
 mod tests {
+    use kapto_core::ByteOrder;
+
     use super::*;
 
     const SEQUENCE: LossDetection = LossDetection::Sequence(SequenceField {

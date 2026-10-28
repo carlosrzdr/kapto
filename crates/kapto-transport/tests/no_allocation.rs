@@ -66,8 +66,9 @@ fn receiving_counting_and_sending_udp_datagrams_never_allocates() {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use kapto_capture::loss::{ByteOrder, SequenceField, SequenceWidth};
+    use kapto_capture::loss::{SequenceField, SequenceWidth};
     use kapto_capture::{Accounting, LossCounters, LossDetection, RingConfig, ring};
+    use kapto_core::ByteOrder;
     use kapto_transport::{Receiver, ReceiverConfig, UdpOptions, UdpSocketConfig, UdpTransport};
 
     let config = UdpSocketConfig::new(0, "127.0.0.1:0".parse().unwrap());
@@ -204,13 +205,14 @@ fn a_new_phase_on_the_ring_kept_from_the_last_never_allocates() {
 
 #[test]
 fn cutting_frames_out_of_a_tcp_byte_stream_never_allocates() {
-    use kapto_transport::tcp::{Deframer, Framing, LengthOrder};
+    use kapto_core::ByteOrder;
+    use kapto_transport::tcp::{Deframer, Framing};
 
     let framing = Framing::LengthPrefix {
         header_bytes: 4,
         length_offset: 0,
         length_bytes: 4,
-        order: LengthOrder::Little,
+        order: ByteOrder::Little,
         includes_header: false,
     };
     let mut deframer = Deframer::new(framing, 128, 4_096);

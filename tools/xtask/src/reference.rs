@@ -780,14 +780,15 @@ fn events_section() -> String {
 }
 
 fn struct_layout() -> String {
-    use kapto_decode::{Endianness, FieldSpec, STRUCT_ENCODING, ScalarType, StructLayout};
+    use kapto_core::ByteOrder;
+    use kapto_decode::{FieldSpec, STRUCT_ENCODING, ScalarType, StructLayout};
 
     let example = StructLayout {
         fields: vec![
             FieldSpec::new("sequence", ScalarType::U32, 0),
             FieldSpec {
                 count: 7,
-                endianness: Endianness::Big,
+                endianness: ByteOrder::Big,
                 scale: Some(0.001),
                 unit: Some("rad".to_owned()),
                 ..FieldSpec::new("joint_positions", ScalarType::I32, 4)

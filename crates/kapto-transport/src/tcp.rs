@@ -21,7 +21,7 @@ use kapto_core::clock::monotonic_now;
 use kapto_core::{ErrorCode, KaptoError, RecvTime};
 use socket2::{SockRef, TcpKeepalive};
 
-pub use framing::{Deframer, Framing, LengthOrder};
+pub use framing::{Deframer, Framing};
 
 use crate::{Transport, TransportStats};
 

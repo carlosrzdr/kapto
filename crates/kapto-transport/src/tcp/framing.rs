@@ -13,15 +13,7 @@
 
 use std::ops::Range;
 
-/// The byte order of a length field.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LengthOrder {
-    /// Least significant byte first.
-    #[default]
-    Little,
-    /// Most significant byte first, as most network protocols send it.
-    Big,
-}
+use kapto_core::ByteOrder;
 
 /// How the robot marks message boundaries in its byte stream.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -35,7 +27,7 @@ pub enum Framing {
         /// Size of the length field: 1, 2, 4 or 8 bytes.
         length_bytes: usize,
         /// Byte order of the length field.
-        order: LengthOrder,
+        order: ByteOrder,
         /// Whether the length counts the header too, rather than only what
         /// follows it.
         includes_header: bool,
@@ -148,12 +140,12 @@ impl Framing {
 }
 
 /// An unsigned length field.
-fn field_value(field: &[u8], order: LengthOrder) -> u64 {
+fn field_value(field: &[u8], order: ByteOrder) -> u64 {
     let mut value = 0_u64;
     let mut add = |byte: &u8| value = (value << 8) | u64::from(*byte);
     match order {
-        LengthOrder::Big => field.iter().for_each(&mut add),
-        LengthOrder::Little => field.iter().rev().for_each(&mut add),
+        ByteOrder::Big => field.iter().for_each(&mut add),
+        ByteOrder::Little => field.iter().rev().for_each(&mut add),
     }
     value
 }
@@ -365,7 +357,7 @@ mod tests {
             header_bytes: 4,
             length_offset: 2,
             length_bytes: 2,
-            order: LengthOrder::Big,
+            order: ByteOrder::Big,
             includes_header,
         }
     }
@@ -436,7 +428,7 @@ mod tests {
             header_bytes: 1,
             length_offset: 0,
             length_bytes: 1,
-            order: LengthOrder::Little,
+            order: ByteOrder::Little,
             includes_header: false,
         };
         let mut deframer = Deframer::new(framing, 64, 16);
@@ -444,8 +436,8 @@ mod tests {
             frames(&mut deframer, b"\x02ab\x01c", &[1]),
             [b"\x02ab".to_vec(), b"\x01c".to_vec()]
         );
-        assert_eq!(field_value(&[0x01, 0x02], LengthOrder::Little), 0x0201);
-        assert_eq!(field_value(&[0x01, 0x02], LengthOrder::Big), 0x0102);
+        assert_eq!(field_value(&[0x01, 0x02], ByteOrder::Little), 0x0201);
+        assert_eq!(field_value(&[0x01, 0x02], ByteOrder::Big), 0x0102);
     }
 
     #[test]
@@ -522,7 +514,7 @@ mod tests {
             header_bytes: 4,
             length_offset: 0,
             length_bytes: 3,
-            order: LengthOrder::Big,
+            order: ByteOrder::Big,
             includes_header: false,
         };
         assert!(
@@ -535,7 +527,7 @@ mod tests {
             header_bytes: 4,
             length_offset: 3,
             length_bytes: 2,
-            order: LengthOrder::Big,
+            order: ByteOrder::Big,
             includes_header: false,
         };
         assert!(

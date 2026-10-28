@@ -36,10 +36,10 @@
 //! same JSON as a JSON stream's, go in the channel's metadata under
 //! [`FIELDS_METADATA`].
 
-use kapto_core::{ErrorCode, KaptoError};
+use kapto_core::{ByteOrder, ErrorCode, KaptoError};
 use serde::{Deserialize, Serialize};
 
-use crate::field::{Endianness, ScalarType};
+use crate::field::ScalarType;
 use crate::layout::{FieldSpec, StructLayout};
 use crate::path::{PathField, PathFormat, PathLayout};
 
@@ -140,8 +140,8 @@ impl StructLayout {
                     offset: field.offset,
                     count: field.count,
                     byte_order: match field.endianness {
-                        Endianness::Little => "little",
-                        Endianness::Big => "big",
+                        ByteOrder::Little => "little",
+                        ByteOrder::Big => "big",
                     }
                     .to_owned(),
                     scale: field.scale,
@@ -173,8 +173,8 @@ impl StructLayout {
                     ))
                 })?;
                 let endianness = match field.byte_order.as_str() {
-                    "little" => Endianness::Little,
-                    "big" => Endianness::Big,
+                    "little" => ByteOrder::Little,
+                    "big" => ByteOrder::Big,
                     other => {
                         return Err(invalid(format!(
                             "field `{}` has unknown byte order `{other}`",
@@ -312,7 +312,7 @@ mod tests {
                 FieldSpec::new("sequence", ScalarType::U32, 0),
                 FieldSpec {
                     count: 7,
-                    endianness: Endianness::Big,
+                    endianness: ByteOrder::Big,
                     scale: Some(0.001),
                     unit: Some("rad".to_owned()),
                     ..FieldSpec::new("joint_positions", ScalarType::I32, 4)

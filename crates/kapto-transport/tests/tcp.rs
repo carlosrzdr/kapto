@@ -15,8 +15,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use kapto_capture::Batch;
+use kapto_core::ByteOrder;
 use kapto_core::ErrorCode;
-use kapto_transport::{Framing, LengthOrder, TcpConfig, TcpEndpoint, TcpTransport, Transport};
+use kapto_transport::{Framing, TcpConfig, TcpEndpoint, TcpTransport, Transport};
 
 mod common;
 
@@ -27,7 +28,7 @@ const LENGTH_PREFIX: Framing = Framing::LengthPrefix {
     header_bytes: 2,
     length_offset: 0,
     length_bytes: 2,
-    order: LengthOrder::Big,
+    order: ByteOrder::Big,
     includes_header: false,
 };
 

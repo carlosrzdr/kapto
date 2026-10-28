@@ -3,6 +3,7 @@
 //! Shared types used by every Kapto crate: identifiers, timestamps, roles and errors with cause codes.
 
 pub mod backoff;
+pub mod byte_order;
 pub mod clock;
 pub mod episode;
 pub mod error;
@@ -17,6 +18,7 @@ pub mod stream;
 pub mod sync;
 pub mod time;
 
+pub use byte_order::ByteOrder;
 pub use clock::{ClockMap, ClockSample, ClockStep, FreshClock};
 pub use episode::EpisodeId;
 pub use error::{ErrorCode, KaptoError, ResultExt};

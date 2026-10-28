@@ -21,9 +21,10 @@ use std::time::{Duration, Instant};
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
 use kapto_capture::Batch;
+use kapto_core::ByteOrder;
 use kapto_transport::{
-    Framing, LengthOrder, TcpConfig, TcpEndpoint, TcpTransport, Transport, UdpOptions,
-    UdpSocketConfig, UdpTransport,
+    Framing, TcpConfig, TcpEndpoint, TcpTransport, Transport, UdpOptions, UdpSocketConfig,
+    UdpTransport,
 };
 
 const MESSAGES: [usize; 4] = [1, 8, 64, 256];
@@ -137,7 +138,7 @@ fn tcp_receive(c: &mut Criterion) {
                 header_bytes: 4,
                 length_offset: 0,
                 length_bytes: 4,
-                order: LengthOrder::Big,
+                order: ByteOrder::Big,
                 includes_header: false,
             };
             let endpoint = TcpEndpoint::Listen("127.0.0.1:0".parse().unwrap());

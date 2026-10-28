@@ -11,8 +11,8 @@ use kapto_capture::tap::wire::{Summary, encode};
 use kapto_capture::{
     Batch, ChannelSpec, Compression, LossCounters, Recording, StreamIndex, WriterConfig,
 };
+use kapto_core::ByteOrder;
 use kapto_core::{ClockMap, ClockSample, RecvTime};
-use kapto_decode::field::Endianness;
 use kapto_decode::{FieldSpec, PathField, PathFormat, PathLayout, ScalarType, StructLayout};
 
 /// Writes every target's seeds into `seeds/<target>/`, replacing those of
@@ -92,7 +92,7 @@ fn from_testdata(root: &Path, put: &Put<'_>) -> io::Result<()> {
 fn layouts(put: &Put<'_>) -> io::Result<()> {
     let mut array = FieldSpec::new("joints", ScalarType::I16, 4);
     array.count = 3;
-    array.endianness = Endianness::Big;
+    array.endianness = ByteOrder::Big;
     array.scale = Some(0.001);
     let layout = StructLayout {
         fields: vec![

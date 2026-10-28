@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use std::collections::BTreeMap;
 
-use kapto_capture::loss::{ByteOrder, SequenceField, SequenceWidth};
+use kapto_capture::loss::{SequenceField, SequenceWidth};
 use kapto_capture::reader::read_start;
 use kapto_capture::writer::{CARRIED_RECORD, CLOCK_MAP_RECORD, capture_record, carried_record};
 use kapto_capture::{
@@ -25,6 +25,7 @@ use kapto_capture::{
     LossDetection, PostRoll, PreRoll, PreRollStream, Recording, RingConfig, StreamIndex,
     WriterConfig, discard, discard_keeping_rings, ring,
 };
+use kapto_core::ByteOrder;
 use kapto_core::{ClockMap, ClockSample, ErrorCode, RecvTime};
 use kapto_testkit::TempFile;
 

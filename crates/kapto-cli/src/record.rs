@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use kapto_capture::loss::{ByteOrder, RateGap, SequenceField, SequenceWidth};
+use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
 use kapto_capture::{
     ChannelSchema, ChannelSpec, KeptStream, LossDetection, PreRollStream, RingConfig, StreamIndex,
     recover_interrupted,
@@ -30,9 +30,7 @@ use kapto_decode::{CDR_ENCODING, ROS2MSG_ENCODING, TOPIC_METADATA};
 use kapto_robot::{Package, is_mesh_or_texture, load_package};
 use kapto_store::PackageIdentity;
 use kapto_transport::ros2::{self, Qos, Ros2Subscription};
-use kapto_transport::{
-    Framing, LengthOrder, ReceiverConfig, TcpConfig, TcpEndpoint, UdpSocketConfig,
-};
+use kapto_transport::{Framing, ReceiverConfig, TcpConfig, TcpEndpoint, UdpSocketConfig};
 
 use crate::SettingFlags;
 use crate::output::outln;
@@ -600,10 +598,7 @@ fn tcp_config(stream: StreamIndex, tcp: &TcpDeclaration, max_message_bytes: u32)
             header_bytes: usize::from(*header_bytes),
             length_offset: usize::from(*length_offset),
             length_bytes: usize::from(*length_bytes),
-            order: match byte_order {
-                kapto_config::ByteOrder::Little => LengthOrder::Little,
-                kapto_config::ByteOrder::Big => LengthOrder::Big,
-            },
+            order: *byte_order,
             includes_header: *includes_header,
         },
         FramingDeclaration::Delimiter(delimiter) => Framing::Delimiter(delimiter.clone()),
@@ -629,10 +624,7 @@ fn sequence_field(sequence: SequenceDeclaration) -> SequenceField {
             SequenceType::U32 => SequenceWidth::U32,
             SequenceType::U64 => SequenceWidth::U64,
         },
-        byte_order: match sequence.byte_order {
-            kapto_config::ByteOrder::Little => ByteOrder::Little,
-            kapto_config::ByteOrder::Big => ByteOrder::Big,
-        },
+        byte_order: sequence.byte_order,
     }
 }
 
@@ -1021,6 +1013,7 @@ fn session(
 #[cfg(test)]
 mod tests {
     use kapto_config::{ConfigFile, parse_streams_with};
+    use kapto_core::ByteOrder;
 
     use std::path::PathBuf;
 
@@ -1429,7 +1422,7 @@ mod tests {
                 header_bytes: 2,
                 length_offset: 0,
                 length_bytes: 2,
-                order: LengthOrder::Big,
+                order: ByteOrder::Big,
                 includes_header: false,
             }
         );

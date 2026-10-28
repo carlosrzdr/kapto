@@ -36,7 +36,7 @@ pub mod schema;
 pub use cdr::{CdrDecoder, CdrLayout, MessageDefinitions};
 pub use declaration::DecoderDeclaration;
 pub use declaration::StoredDecoder;
-pub use field::{DecodeError, Endianness, FieldDescription, ScalarType, Value};
+pub use field::{DecodeError, FieldDescription, ScalarType, Value};
 pub use layout::{FieldSpec, StructDecoder, StructLayout};
 pub use path::{PathDecoder, PathField, PathFormat, PathLayout};
 pub use protobuf::{ProtobufDecoder, ProtobufLayout};

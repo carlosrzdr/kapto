@@ -20,7 +20,7 @@ use kapto_capture::{Batch, StreamIndex};
 use kapto_core::KaptoError;
 
 pub use receiver::{Receiver, ReceiverConfig};
-pub use tcp::{Framing, LengthOrder, TcpConfig, TcpEndpoint, TcpTransport};
+pub use tcp::{Framing, TcpConfig, TcpEndpoint, TcpTransport};
 pub use udp::{UdpOptions, UdpSocketConfig, UdpTransport};
 
 /// One way of receiving messages from a robot, e.g. a set of UDP sockets.

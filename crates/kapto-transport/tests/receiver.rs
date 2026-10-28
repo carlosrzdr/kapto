@@ -15,8 +15,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use kapto_capture::loss::{ByteOrder, SequenceField, SequenceWidth};
+use kapto_capture::loss::{SequenceField, SequenceWidth};
 use kapto_capture::{Accounting, Batch, Drainer, LossCounters, LossDetection, RingConfig, ring};
+use kapto_core::ByteOrder;
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ErrorCode, KaptoError, RecvTime};
 use kapto_transport::{

@@ -2,6 +2,8 @@
 
 //! Upstream loss from the sequence numbers a source writes into its messages.
 
+use kapto_core::ByteOrder;
+
 /// Where a stream's messages carry their sequence number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SequenceField {
@@ -42,15 +44,6 @@ impl SequenceWidth {
             width => (1 << (8 * width.bytes())) - 1,
         }
     }
-}
-
-/// The order of a number's bytes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ByteOrder {
-    /// Least significant byte first, as on x86 and most ARM systems.
-    Little,
-    /// Most significant byte first, as in network protocols.
-    Big,
 }
 
 impl SequenceField {
