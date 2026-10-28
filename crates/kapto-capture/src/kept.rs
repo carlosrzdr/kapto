@@ -152,6 +152,23 @@ impl Kept {
         self.held.clone()
     }
 
+    /// The bytes set aside for every kept stream's messages, each
+    /// publisher's slots and what is noted of each.
+    #[must_use]
+    pub fn memory_bytes(&self) -> usize {
+        self.streams
+            .iter()
+            .flat_map(|slots| &slots.publishers)
+            .flat_map(|ring| &ring.messages)
+            .map(|message| message.data.len() + size_of::<Message>())
+            .sum()
+    }
+
+    /// The streams whose messages are kept, in the order given.
+    pub fn streams(&self) -> impl Iterator<Item = StreamIndex> + '_ {
+        self.streams.iter().map(|slots| slots.stream)
+    }
+
     /// Whether no stream's messages are kept.
     #[must_use]
     pub fn is_empty(&self) -> bool {
@@ -309,6 +326,23 @@ mod tests {
             kept(&store),
             [(0, b"camera".to_vec(), 20), (0, b"base2".to_vec(), 30)]
         );
+    }
+
+    #[test]
+    fn the_memory_set_aside_is_each_publishers_slots_of_each_kept_stream() {
+        assert_eq!(Kept::new(&[]).memory_bytes(), 0);
+        let kept = Kept::new(&[KeptStream {
+            stream: 3,
+            depth: 2,
+            max_message_len: 1024,
+        }]);
+        let slots = 2 * PUBLISHERS;
+        assert_eq!(
+            kept.memory_bytes(),
+            slots * (1024 + size_of::<Message>()),
+            "a 1 KiB slot and its notes for each of two messages per publisher"
+        );
+        assert_eq!(kept.streams().collect::<Vec<_>>(), [3]);
     }
 
     #[test]

@@ -92,6 +92,9 @@ fn say_receiving(station: &Station, deployment: &DeploymentConfig) {
     if let Some(pre_roll) = station.pre_roll_said() {
         say!("{pre_roll}");
     }
+    if let Some(kept) = station.kept_said() {
+        say!("{kept}");
+    }
     say!(
         "{}",
         threads_said(

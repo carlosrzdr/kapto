@@ -50,10 +50,10 @@ that stream's first messages:
   oldest. Their memory, `depth` messages for each of eight publishers,
   each the size of a slot of the ring the stream is received into (the
   largest `max_message_bytes` of the streams sharing it, so a message
-  received whole is kept whole), is set aside when
-  capture starts (a ninth takes the place of the one heard from least
-  recently, as for counting their messages); keeping one is a copy, made
-  by the writer thread as it writes the batch.
+  received whole is kept whole), is set aside when capture starts, which
+  says how much (a ninth publisher takes the place of the one heard from
+  least recently, as for counting their messages); keeping one is a copy,
+  made by the writer thread as it writes the batch.
 - **As received, at the episode's start.** Each kept message is written
   with its payload and publish time as received, and the episode's start
   as its log time, so the episode's messages start at its start and ROS
