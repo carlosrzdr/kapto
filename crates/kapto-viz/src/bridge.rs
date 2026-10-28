@@ -79,7 +79,7 @@ impl BridgeSettings {
             frame_socket: None,
             cameras: Vec::new(),
             control_socket: None,
-            display_interval: Duration::from_millis(16),
+            display_interval: Duration::from_secs(1) / 60,
             history_bytes: 64 * 1024 * 1024,
             history_age: Duration::from_secs(600),
             camera_history: CameraHistorySettings::default(),

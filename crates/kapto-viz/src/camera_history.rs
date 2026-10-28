@@ -30,7 +30,9 @@ pub struct CameraHistorySettings {
     pub width: u32,
     /// How many bytes of pictures are kept, every camera together.
     pub bytes: usize,
-    /// How long a picture is kept, in nanoseconds.
+    /// How long a picture is kept, in nanoseconds: by default no limit of
+    /// its own, the bridge setting it to how long it keeps the rest of its
+    /// history.
     pub age_ns: i64,
 }
 
@@ -40,7 +42,7 @@ impl Default for CameraHistorySettings {
             every: Duration::from_millis(200),
             width: 640,
             bytes: 128 * 1024 * 1024,
-            age_ns: 600_000_000_000,
+            age_ns: i64::MAX,
         }
     }
 }

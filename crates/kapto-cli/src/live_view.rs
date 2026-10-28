@@ -160,7 +160,7 @@ fn bridge_settings(
         bytes: usize::try_from(deployment.viewer_camera_history_mib.value * 1024 * 1024)
             .unwrap_or(usize::MAX),
         // The bridge keeps them as long as the rest of its history.
-        age_ns: i64::MAX,
+        ..CameraHistorySettings::default()
     };
     settings
 }
