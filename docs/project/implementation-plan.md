@@ -681,7 +681,6 @@ V4L2 (M15-01) move here rather than waiting for Phase B.
 
 | PR | Delivers | Tests | You check |
 |---|---|---|---|
-| M8-02d `docs(guides): lint and preview a package` | Using `kapto package lint` as a CI gate in a robot-packages repo, and `kapto package preview` before the robot runs | Code blocks run | The guide's steps |
 | M8-05 `test(e2e): third-party urdf over udp` | `docker run -v ./robot:/robot -e KAPTO_URDF=…` with a third-party URDF and loadgen mapped to it | E2E | Exit: MVP demo both ways |
 
 The demo is `kapto demo`: `kapto serve` with the synthetic robot inside it, one command with Cargo or `docker run`. Compose holds what runs beside Kapto: storage for uploads, UI development, ROS 2.

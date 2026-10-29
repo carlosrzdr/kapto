@@ -1,9 +1,10 @@
 # Check a robot package against your robot
 
 Before recording with a new robot package, check that it describes the
-robot correctly: that its files are complete and consistent, and that its
-decoders read what the robot really sends. Both checks run on any machine,
-without the robot connected to Kapto.
+robot correctly: that its files are complete and consistent, that the
+robot looks and moves as it should, and that its decoders read what the
+robot really sends. Every check runs on any machine, without the robot
+connected to Kapto.
 
 ## Start from the robot's own description
 
@@ -49,6 +50,47 @@ or a field in the wrong unit, stop Kapto from using the package and make the
 command fail. Warnings, such as a missing mesh or a joint without a velocity
 limit, don't. `--format json` gives the same report for scripts. The
 [package format](../reference/package.md) lists every rule.
+
+### In a robot-packages repository's CI
+
+The linter's exit code makes it a gate: a pull request that breaks a
+package fails. With Docker, nothing but the image is needed:
+
+```sh
+docker run --rm -v "$PWD/packages:/packages:ro" kapto:dev package lint /packages/my_robot
+```
+
+Run it once per package; `--format json` gives a report a CI system can
+show inline.
+
+## See the robot move before it sends anything
+
+```sh
+kapto package preview packages/my_robot
+```
+
+Open the address it prints. The web UI shows the robot from the package,
+its meshes where the URDF places them, and moves each joint in turn from
+rest through its lower limit to its upper and back, the header naming the
+joint moving: a joint turning about the wrong axis, a limit the wrong way
+round, or a mesh a metre off shows at once. A joint whose limits give it
+no range, a common slip in a URDF, sweeps a quarter turn so its axis can
+still be seen. Nothing is received or recorded, and nothing is written but
+to a temporary folder; Ctrl-C stops it. A package that can't be loaded is
+shown with its report instead, and the command fails once stopped.
+
+The preview takes a package's ID or folder, or a ROS description folder,
+as `kapto serve` does, and the same address settings, so it can run beside
+a `kapto serve` on another port (`--port`, `--viewer-stream-port`). With
+Docker, publish both ports:
+
+```sh
+docker run --rm -p 127.0.0.1:7700:7700 -p 127.0.0.1:9877:9877 -v "$PWD/packages:/packages:ro" kapto:dev package preview /packages/my_robot
+```
+
+What a preview can't show is whether the robot's streams decode as the
+package says, and whether each joint is driven by the right field: those
+need the robot's own data, below.
 
 ## Check the decoders against real traffic
 
