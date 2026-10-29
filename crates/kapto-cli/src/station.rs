@@ -1339,10 +1339,7 @@ fn open_transport(source: &Source, udp: UdpOptions) -> Result<Box<dyn Transport>
         Source::Ros2 { node, topics, .. } => Ok(Box::new(Ros2Transport::open(node, topics)?)),
         #[cfg(not(feature = "ros2"))]
         Source::Ros2 { topics, .. } => Err(KaptoError::new(ErrorCode::TransportRos2NotBuilt)
-            .detail(format!(
-                "{} of the streams are ROS 2 topics, which this Kapto can't subscribe to",
-                topics.len()
-            ))),
+            .detail(crate::serve::ros2_topics_said(topics.len()))),
     }
 }
 

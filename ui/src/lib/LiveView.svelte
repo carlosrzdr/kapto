@@ -103,6 +103,8 @@
     recordedOnly?: string[];
     /** What became of each camera's frames on their way to the live view, by stream name. */
     tallies?: Record<string, LiveViewCounts | null | undefined>;
+    /** A package previewed: nothing is recorded, so nothing is marked. */
+    previewing?: boolean;
   }
 
   let {
@@ -118,6 +120,7 @@
     packageId = null,
     recordedOnly = [],
     tallies = {},
+    previewing = false,
   }: Props = $props();
 
   /** The robot alone, until the layout is known. */
@@ -2228,8 +2231,9 @@
   {simulatedTime}
   simulatedNow={replay ? null : simulatedNow}
 />
-<!-- Marks go to what is recorded now: not offered while an episode is replayed. -->
-<div hidden={replay !== null}><MarkBar onkinds={knowKinds} /></div>
+<!-- Marks go to what is recorded now: not offered while an episode is
+     replayed, nor in a preview, which records nothing. -->
+<div hidden={replay !== null || previewing}><MarkBar onkinds={knowKinds} /></div>
 </div>
 
 <style>

@@ -886,6 +886,7 @@
           packageId={robot?.package ?? null}
           recordedOnly={(robot?.streams ?? []).filter((each) => !each.decoder).map((each) => each.name)}
           tallies={Object.fromEntries((status?.capture.streams ?? []).map((each) => [each.stream, each.live_view]))}
+          previewing={!!status.preview}
         />
       {:else if robotErrors.length > 0}
         <RobotReport errors={robotErrors} />

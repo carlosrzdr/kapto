@@ -84,7 +84,7 @@ error_codes! {
     /// received or recorded until the robot is fixed and serve restarted.
     CaptureRobotInvalid = "capture.robot_invalid" {
         summary: "The robot can't be served, so nothing is received or recorded",
-        remedy: "Fix what the robot's report lists (`errors` in `/api/robot`, shown in the web UI and printed as serve started), then restart serve. `kapto package lint` checks a package.",
+        remedy: "Fix what the robot's report lists (`errors` in `/api/robot`, shown in the web UI and printed as Kapto started), then start it again: `kapto serve`, or `kapto package preview`. `kapto package lint` checks a package.",
     }
 
     /// No capture process answers on the control socket.

@@ -14,6 +14,8 @@ test("a package previewed: what moves named in the header, nothing to record", a
   await expect(banner.getByRole("button", { name: /^Record/ })).toHaveCount(0);
   await expect(banner.getByText("Profile")).toHaveCount(0);
   await expect(page.getByText("Live, not recording")).toHaveCount(0);
+  // Nothing recorded, nothing to mark.
+  await expect(page.getByRole("button", { name: /^Mark / })).toBeHidden();
   // The sweep goes on to the next joint, and the header says so.
   const first = await said.textContent();
   await expect(said).not.toHaveText(first ?? "", { timeout: 15_000 });

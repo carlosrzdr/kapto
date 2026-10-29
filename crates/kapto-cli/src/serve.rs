@@ -265,10 +265,20 @@ fn receivable(declarations: &[StreamDeclaration]) -> Outcome<()> {
     }
     Err(vec![
         KaptoError::new(ErrorCode::TransportRos2NotBuilt).detail(format!(
-            "{topics} of the streams are ROS 2 topics, which this Kapto can't subscribe to; \
-             or have the robot send them over UDP or TCP, declared in its package's `streams.toml`"
+            "{}; or have the robot send them over UDP or TCP, declared in its package's `streams.toml`",
+            ros2_topics_said(topics)
         )),
     ])
+}
+
+/// How many of the streams are ROS 2 topics, which a Kapto built without
+/// ROS 2 can't subscribe to, said.
+pub(crate) fn ros2_topics_said(topics: usize) -> String {
+    if topics == 1 {
+        "1 of the streams is a ROS 2 topic, which this Kapto can't subscribe to".to_owned()
+    } else {
+        format!("{topics} of the streams are ROS 2 topics, which this Kapto can't subscribe to")
+    }
 }
 
 /// The robot and its streams as the API shows them, and the robot as the
@@ -778,5 +788,22 @@ fn report(event: Event) {
             say!("[serve] {name} didn't stop in time and was killed");
         }
         Event::Stopped { name, .. } => say!("[serve] {name} stopped"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ros_2_topics_a_kapto_without_ros_2_cant_take_are_counted_in_words() {
+        assert_eq!(
+            ros2_topics_said(1),
+            "1 of the streams is a ROS 2 topic, which this Kapto can't subscribe to"
+        );
+        assert_eq!(
+            ros2_topics_said(3),
+            "3 of the streams are ROS 2 topics, which this Kapto can't subscribe to"
+        );
     }
 }
