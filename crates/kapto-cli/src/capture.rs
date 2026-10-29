@@ -703,25 +703,13 @@ pub(crate) fn writer_config(deployment: &DeploymentConfig) -> WriterConfig {
     }
 }
 
-/// The deployment keys besides the writer's that shape what a recording
-/// holds, and so are recorded with it: how much pre-roll a stream may
-/// hold, how long a burst or a stalled writer is absorbed without loss,
-/// how messages are batched, and when the disk ends the recording.
-const RECORDED_SETTINGS: [&str; 5] = [
-    "capture.pre_roll_max",
-    "capture.udp_receive_buffer",
-    "capture.writer_stall",
-    "capture.batch_messages",
-    "capture.disk_stop_below",
-];
-
-/// The values of [`RECORDED_SETTINGS`], by key, as `kapto config` shows
+/// The values of [`kapto_config::RECORDED_SETTINGS`], by key, as `kapto config` shows
 /// them: what each recording carries in `kapto.capture`.
 pub(crate) fn recorded_settings(deployment: &DeploymentConfig) -> BTreeMap<String, String> {
     deployment
         .entries()
         .into_iter()
-        .filter(|entry| RECORDED_SETTINGS.contains(&entry.key.path))
+        .filter(|entry| kapto_config::RECORDED_SETTINGS.contains(&entry.key.path))
         .map(|entry| (entry.key.path.to_owned(), entry.value))
         .collect()
 }

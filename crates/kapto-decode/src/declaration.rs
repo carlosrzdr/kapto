@@ -36,15 +36,21 @@ pub enum DecoderDeclaration {
 pub struct StoredDecoder {
     /// The channel's message encoding: how its payloads are laid out.
     pub message_encoding: &'static str,
-    /// The schema's name.
-    pub schema_name: String,
-    /// The format of `schema_data`; empty for none, the payloads describing
-    /// themselves (JSON).
-    pub schema_encoding: &'static str,
-    /// The schema itself.
-    pub schema_data: Vec<u8>,
+    /// Its schema; none for payloads that describe themselves (JSON).
+    pub schema: Option<StoredSchema>,
     /// What the channel's metadata holds besides.
     pub channel_metadata: BTreeMap<String, String>,
+}
+
+/// A channel's schema, as a decoder is stored in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StoredSchema {
+    /// Its name.
+    pub name: String,
+    /// The format of `data`.
+    pub encoding: &'static str,
+    /// The schema itself.
+    pub data: Vec<u8>,
 }
 
 impl DecoderDeclaration {
@@ -106,9 +112,11 @@ impl DecoderDeclaration {
     pub fn stored(&self, stream: &str) -> StoredDecoder {
         let own = |encoding: &'static str, json: String| StoredDecoder {
             message_encoding: encoding,
-            schema_name: stream.to_owned(),
-            schema_encoding: encoding,
-            schema_data: json.into_bytes(),
+            schema: Some(StoredSchema {
+                name: stream.to_owned(),
+                encoding,
+                data: json.into_bytes(),
+            }),
             channel_metadata: BTreeMap::new(),
         };
         let fields = |fields: &[PathField]| {
@@ -118,17 +126,17 @@ impl DecoderDeclaration {
             Self::Struct(layout) => own(STRUCT_ENCODING, layout.to_schema_json()),
             Self::Path(layout) if layout.format == PathFormat::Json => StoredDecoder {
                 message_encoding: JSON_ENCODING,
-                schema_name: String::new(),
-                schema_encoding: "",
-                schema_data: Vec::new(),
+                schema: None,
                 channel_metadata: fields(&layout.fields),
             },
             Self::Path(layout) => own(layout.format.encoding(), layout.to_schema_json()),
             Self::Cdr(layout) => StoredDecoder {
                 message_encoding: CDR_ENCODING,
-                schema_name: layout.type_name.clone(),
-                schema_encoding: ROS2MSG_ENCODING,
-                schema_data: layout.definition.clone().into_bytes(),
+                schema: Some(StoredSchema {
+                    name: layout.type_name.clone(),
+                    encoding: ROS2MSG_ENCODING,
+                    data: layout.definition.clone().into_bytes(),
+                }),
                 channel_metadata: fields(&layout.fields),
             },
         }
@@ -208,11 +216,13 @@ mod tests {
     }
 
     fn read_back(stored: &StoredDecoder) -> Option<Result<DecoderDeclaration, KaptoError>> {
-        let schema = (!stored.schema_encoding.is_empty()).then_some((
-            stored.schema_name.as_str(),
-            stored.schema_encoding,
-            stored.schema_data.as_slice(),
-        ));
+        let schema = stored.schema.as_ref().map(|schema| {
+            (
+                schema.name.as_str(),
+                schema.encoding,
+                schema.data.as_slice(),
+            )
+        });
         DecoderDeclaration::from_stored(stored.message_encoding, schema, &stored.channel_metadata)
     }
 
@@ -260,11 +270,7 @@ mod tests {
             fields: vec![PathField::new("a", "b.c", ScalarType::F64)],
         };
         let stored = DecoderDeclaration::Path(layout).stored("arm");
-        assert_eq!(
-            (stored.message_encoding, stored.schema_encoding),
-            ("json", "")
-        );
-        assert_eq!(stored.schema_data, b"");
+        assert_eq!((stored.message_encoding, &stored.schema), ("json", &None));
         assert_eq!(
             stored.channel_metadata[FIELDS_METADATA],
             r#"{"fields":[{"name":"a","type":"f64","path":"b.c","count":1,"scale":null,"unit":null}]}"#
@@ -276,20 +282,28 @@ mod tests {
             panic!("a json channel reads as a JSON stream");
         };
         assert_eq!((none.format, none.fields), (PathFormat::Json, vec![]));
+        let broken = BTreeMap::from([(FIELDS_METADATA.to_owned(), "[".to_owned())]);
+        let error = DecoderDeclaration::from_stored("json", None, &broken)
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::DecoderInvalidSchema);
     }
 
     #[test]
     fn a_ros_2_stream_is_stored_as_rosbag2_stores_its_type_with_kapto_s_fields_beside() {
         let stored = DecoderDeclaration::Cdr(joint_state()).stored("arm");
         assert_eq!(
+            (stored.message_encoding, stored.schema),
             (
-                stored.message_encoding,
-                stored.schema_name.as_str(),
-                stored.schema_encoding
-            ),
-            ("cdr", "sensor_msgs/msg/JointState", "ros2msg")
+                "cdr",
+                Some(StoredSchema {
+                    name: "sensor_msgs/msg/JointState".to_owned(),
+                    encoding: "ros2msg",
+                    data: b"float64[] position\n".to_vec(),
+                })
+            )
         );
-        assert_eq!(stored.schema_data, b"float64[] position\n");
+        let stored = DecoderDeclaration::Cdr(joint_state()).stored("arm");
         assert_eq!(
             stored.channel_metadata[FIELDS_METADATA],
             r#"{"fields":[{"name":"position","type":"f64","path":"position","count":2,"scale":null,"unit":null}]}"#

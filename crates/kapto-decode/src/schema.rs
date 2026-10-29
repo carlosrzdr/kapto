@@ -256,8 +256,8 @@ impl PathLayout {
     }
 }
 
-/// Fields found by path as stored: a JSON stream's schema, or a ROS 2
-/// stream's [`FIELDS_METADATA`].
+/// Fields found by path as stored: a MessagePack stream's schema, or a JSON
+/// or ROS 2 stream's [`FIELDS_METADATA`].
 pub(crate) fn path_fields_json(fields: &[PathField]) -> String {
     // Serialising plain strings, numbers and options can't fail.
     serde_json::to_string(&path_schema_file(fields)).unwrap_or_default()

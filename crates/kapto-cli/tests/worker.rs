@@ -26,6 +26,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::control::{ControlServer, Response, Status};
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_config::UploadWhen;
@@ -386,9 +387,11 @@ fn recorded(data: &Path, id: &str, qa: Option<&str>) {
         id: "arm_joints".parse::<StreamId>().unwrap(),
         schema: Some(ChannelSchema {
             message_encoding: STRUCT_ENCODING.to_owned(),
-            name: "arm_joints".to_owned(),
-            encoding: STRUCT_ENCODING.to_owned(),
-            data: layout.to_schema_json().into_bytes(),
+            schema: Some(RecordedSchema {
+                name: "arm_joints".to_owned(),
+                encoding: STRUCT_ENCODING.to_owned(),
+                data: layout.to_schema_json().into_bytes(),
+            }),
             metadata: BTreeMap::new(),
         }),
     };
@@ -598,9 +601,11 @@ fn recorded_simulation(data: &Path, id: &str, qa: Option<&str>) {
         id: "clock".parse::<StreamId>().unwrap(),
         schema: Some(ChannelSchema {
             message_encoding: STRUCT_ENCODING.to_owned(),
-            name: "clock".to_owned(),
-            encoding: STRUCT_ENCODING.to_owned(),
-            data: layout.to_schema_json().into_bytes(),
+            schema: Some(RecordedSchema {
+                name: "clock".to_owned(),
+                encoding: STRUCT_ENCODING.to_owned(),
+                data: layout.to_schema_json().into_bytes(),
+            }),
             metadata: BTreeMap::new(),
         }),
     };

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::{
     Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, StreamIndex, WriterConfig,
 };
@@ -44,9 +45,11 @@ fn record(dir: &Path) -> PathBuf {
     let mut arm = ChannelSpec::from((0, "arm".parse().unwrap()));
     arm.schema = Some(ChannelSchema {
         message_encoding: STRUCT_ENCODING.to_owned(),
-        name: "arm".to_owned(),
-        encoding: STRUCT_ENCODING.to_owned(),
-        data: layout.to_schema_json().into_bytes(),
+        schema: Some(RecordedSchema {
+            name: "arm".to_owned(),
+            encoding: STRUCT_ENCODING.to_owned(),
+            data: layout.to_schema_json().into_bytes(),
+        }),
         metadata: BTreeMap::new(),
     });
     let channels = [arm, ChannelSpec::from((1, "status".parse().unwrap()))];
@@ -231,9 +234,11 @@ fn record_by_path(dir: &Path) -> PathBuf {
         let mut spec = ChannelSpec::from((index, name.parse().unwrap()));
         spec.schema = Some(ChannelSchema {
             message_encoding: stored.message_encoding.to_owned(),
-            name: stored.schema_name,
-            encoding: stored.schema_encoding.to_owned(),
-            data: stored.schema_data,
+            schema: stored.schema.map(|schema| RecordedSchema {
+                name: schema.name,
+                encoding: schema.encoding.to_owned(),
+                data: schema.data,
+            }),
             metadata: stored.channel_metadata,
         });
         spec
@@ -354,9 +359,11 @@ fn a_ros_2_recording_decodes_by_its_stored_type_and_reads_as_rosbag2_writes_it()
     let mut spec = ChannelSpec::from((0, "joints".parse().unwrap()));
     spec.schema = Some(ChannelSchema {
         message_encoding: stored.message_encoding.to_owned(),
-        name: stored.schema_name,
-        encoding: stored.schema_encoding.to_owned(),
-        data: stored.schema_data,
+        schema: stored.schema.map(|schema| RecordedSchema {
+            name: schema.name,
+            encoding: schema.encoding.to_owned(),
+            data: schema.data,
+        }),
         metadata: stored.channel_metadata,
     });
     let clock = ClockMap::new(ClockSample {

@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, ErrorCode, KaptoError, RecvTime};
 use kapto_decode::{FieldSpec, STRUCT_ENCODING, ScalarType, StructLayout};
@@ -285,9 +286,11 @@ fn a_recording_carrying_no_stream_declarations_is_replayed_by_its_stored_layouts
         id: "arm_joints".parse().unwrap(),
         schema: Some(ChannelSchema {
             message_encoding: STRUCT_ENCODING.to_owned(),
-            name: "arm_joints".to_owned(),
-            encoding: STRUCT_ENCODING.to_owned(),
-            data: layout.to_schema_json().into_bytes(),
+            schema: Some(RecordedSchema {
+                name: "arm_joints".to_owned(),
+                encoding: STRUCT_ENCODING.to_owned(),
+                data: layout.to_schema_json().into_bytes(),
+            }),
             metadata: BTreeMap::new(),
         }),
     };

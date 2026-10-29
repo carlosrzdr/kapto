@@ -27,14 +27,27 @@ const EXCEPTIONS: &[Exception] = &[
     // `lightningcss`, which Vite minifies the CSS with, and its build for
     // each platform: its file-level copyleft covers changes to its own
     // files, and only the build runs it; none of it is in the UI. Another
-    // build tool under it needs its own reason.
+    // build tool under it, or a platform it adds, needs its own reason.
     Exception {
         licence: "MPL-2.0",
-        applies: |package| {
-            package.dev
-                && (package.name == "lightningcss" || package.name.starts_with("lightningcss-"))
-        },
+        applies: |package| package.dev && LIGHTNINGCSS.contains(&package.name.as_str()),
     },
+];
+
+/// `lightningcss` and its build for each platform, by name.
+const LIGHTNINGCSS: &[&str] = &[
+    "lightningcss",
+    "lightningcss-android-arm64",
+    "lightningcss-darwin-arm64",
+    "lightningcss-darwin-x64",
+    "lightningcss-freebsd-x64",
+    "lightningcss-linux-arm-gnueabihf",
+    "lightningcss-linux-arm64-gnu",
+    "lightningcss-linux-arm64-musl",
+    "lightningcss-linux-x64-gnu",
+    "lightningcss-linux-x64-musl",
+    "lightningcss-win32-arm64-msvc",
+    "lightningcss-win32-x64-msvc",
 ];
 
 /// Packages whose lockfile entry has no licence, because their
@@ -201,10 +214,12 @@ mod tests {
             None
         );
         assert!(refused(&package("lightningcss", Some("MPL-2.0"), false), &allowed()).is_some());
-        assert!(
-            refused(&package("another-tool", Some("MPL-2.0"), true), &allowed()).is_some(),
-            "only the build tool it was allowed for"
-        );
+        for other in ["another-tool", "lightningcss-plugin-foo"] {
+            assert!(
+                refused(&package(other, Some("MPL-2.0"), true), &allowed()).is_some(),
+                "only the build tool it was allowed for, not {other}"
+            );
+        }
         assert_eq!(
             refused(
                 &package("@fontsource/fira-sans", Some("OFL-1.1"), false),

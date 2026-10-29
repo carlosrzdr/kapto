@@ -19,8 +19,7 @@ use std::process::ExitCode;
 use clap::{Args, ValueEnum};
 use kapto_capture::finalise::RECORDING_FILE;
 use kapto_capture::reader::{
-    ChannelSummary, RecordedChannel, RecordedMessage, RecordedSchema, read_recording,
-    recorded_channels,
+    ChannelSummary, RecordedChannel, RecordedMessage, read_recording, recorded_channels,
 };
 use kapto_config::{
     MAX_MESSAGE_BYTES, StreamDeclaration, UdpDeclaration, parse_streams, read_config_file,
@@ -222,11 +221,9 @@ fn channel(stream: &StreamDeclaration) -> RecordedChannel {
             .as_ref()
             .map(|stored| stored.channel_metadata.clone())
             .unwrap_or_default(),
-        schema: stored.map(|stored| RecordedSchema {
-            name: stored.schema_name,
-            encoding: stored.schema_encoding.to_owned(),
-            data: stored.schema_data,
-        }),
+        schema: stored
+            .and_then(|stored| stored.schema)
+            .map(crate::record::recorded_schema),
     }
 }
 

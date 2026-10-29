@@ -56,6 +56,19 @@ impl Key {
     }
 }
 
+/// The deployment keys besides the writer's that shape what a recording
+/// holds, and so are recorded with it in `kapto.capture`: how much pre-roll
+/// a stream may hold, how long a burst or a stalled writer is absorbed
+/// without loss, how messages are batched, and when the disk ends the
+/// recording.
+pub const RECORDED_SETTINGS: [&str; 5] = [
+    "capture.pre_roll_max",
+    "capture.udp_receive_buffer",
+    "capture.writer_stall",
+    "capture.batch_messages",
+    "capture.disk_stop_below",
+];
+
 /// Every deployment setting, in the order `config show` lists them.
 pub const DEPLOYMENT_KEYS: &[Key] = &[
     Key {
@@ -427,6 +440,13 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
+
+    #[test]
+    fn every_setting_a_recording_carries_is_a_deployment_setting() {
+        for key in RECORDED_SETTINGS {
+            assert!(find(key).is_some(), "{key} isn't a deployment setting");
+        }
+    }
 
     #[test]
     fn every_setting_is_a_section_and_a_name() {

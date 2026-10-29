@@ -14,6 +14,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
 use kapto_capture::{
     ChannelSchema, ChannelSpec, KeptStream, LossDetection, PreRollStream, RingConfig, StreamIndex,
@@ -26,7 +27,7 @@ use kapto_config::{
 };
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ClockSample, EpisodeId, ErrorCode, KaptoError, StreamId, say};
-use kapto_decode::{CDR_ENCODING, ROS2MSG_ENCODING, TOPIC_METADATA};
+use kapto_decode::{CDR_ENCODING, ROS2MSG_ENCODING, StoredSchema, TOPIC_METADATA};
 use kapto_robot::{Package, is_mesh_or_texture, load_package};
 use kapto_store::PackageIdentity;
 use kapto_transport::ros2::{self, Qos, Ros2Subscription};
@@ -83,15 +84,22 @@ impl Default for RecordSettings {
     }
 }
 
+/// A decoder's schema as a recording stores it.
+pub(crate) fn recorded_schema(schema: StoredSchema) -> RecordedSchema {
+    RecordedSchema {
+        name: schema.name,
+        encoding: schema.encoding.to_owned(),
+        data: schema.data,
+    }
+}
+
 /// A stream's decoder as the schema stored with its channel, so the
 /// recording can be decoded without its `streams.toml`.
 fn channel_schema(id: &StreamId, decoder: &DecoderDeclaration) -> ChannelSchema {
     let stored = decoder.stored(id.as_str());
     ChannelSchema {
         message_encoding: stored.message_encoding.to_owned(),
-        name: stored.schema_name,
-        encoding: stored.schema_encoding.to_owned(),
-        data: stored.schema_data,
+        schema: stored.schema.map(recorded_schema),
         metadata: stored.channel_metadata,
     }
 }
@@ -106,9 +114,11 @@ fn stored_schema(declaration: &StreamDeclaration) -> Option<ChannelSchema> {
         (Some(decoder), _) => channel_schema(&declaration.id, decoder),
         (None, Some(topic)) => ChannelSchema {
             message_encoding: CDR_ENCODING.to_owned(),
-            name: topic.message_type.clone(),
-            encoding: ROS2MSG_ENCODING.to_owned(),
-            data: topic.definition.clone().into_bytes(),
+            schema: Some(RecordedSchema {
+                name: topic.message_type.clone(),
+                encoding: ROS2MSG_ENCODING.to_owned(),
+                data: topic.definition.clone().into_bytes(),
+            }),
             metadata: BTreeMap::new(),
         },
         (None, None) => return None,
@@ -1178,14 +1188,16 @@ mod tests {
         // fields too.
         let force = plan.streams[1].schema.as_ref().unwrap();
         assert_eq!(
+            (force.message_encoding.as_str(), force.schema.as_ref()),
             (
-                force.message_encoding.as_str(),
-                force.encoding.as_str(),
-                force.name.as_str()
-            ),
-            ("cdr", "ros2msg", "std_msgs/msg/Float64")
+                "cdr",
+                Some(&RecordedSchema {
+                    name: "std_msgs/msg/Float64".to_owned(),
+                    encoding: "ros2msg".to_owned(),
+                    data: b"float64 data\n".to_vec(),
+                })
+            )
         );
-        assert_eq!(force.data, b"float64 data\n");
         // The topic it was received on, the channel being named "force".
         assert_eq!(
             force.metadata,
@@ -1287,8 +1299,9 @@ mod tests {
             &RecordSettings::default(),
         )
         .unwrap();
-        let schema = plan.streams[0].schema.as_ref().unwrap();
-        assert_eq!(schema.message_encoding, "kapto.struct/v1");
+        let channel = plan.streams[0].schema.as_ref().unwrap();
+        assert_eq!(channel.message_encoding, "kapto.struct/v1");
+        let schema = channel.schema.as_ref().unwrap();
         assert_eq!(schema.encoding, "kapto.struct/v1");
         assert_eq!(schema.name, "arm");
         let layout = kapto_decode::StructLayout::from_schema_json(

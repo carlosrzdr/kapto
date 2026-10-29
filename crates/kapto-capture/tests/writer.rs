@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use std::collections::BTreeMap;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::loss::{SequenceField, SequenceWidth};
 use kapto_capture::reader::read_start;
 use kapto_capture::writer::{CARRIED_RECORD, CLOCK_MAP_RECORD, capture_record, carried_record};
@@ -86,9 +87,11 @@ fn a_stream_with_a_schema_gets_it_on_its_channel_and_one_without_stays_raw() {
     let mut specs = streams(&["arm", "status"]);
     specs[0].schema = Some(ChannelSchema {
         message_encoding: "kapto.struct/v1".to_owned(),
-        name: "arm".to_owned(),
-        encoding: "kapto.struct/v1".to_owned(),
-        data: br#"{"fields":[]}"#.to_vec(),
+        schema: Some(RecordedSchema {
+            name: "arm".to_owned(),
+            encoding: "kapto.struct/v1".to_owned(),
+            data: br#"{"fields":[]}"#.to_vec(),
+        }),
         metadata: BTreeMap::new(),
     });
     let mut recording =

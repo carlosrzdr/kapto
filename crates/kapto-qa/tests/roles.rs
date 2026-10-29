@@ -11,6 +11,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, ErrorCode, KaptoError, RecvTime, Role};
 use kapto_decode::{
@@ -58,9 +59,11 @@ fn record(file: &TempFile, mapping: Option<&str>, messages: u32) {
             id: "arm_joints".parse().unwrap(),
             schema: Some(ChannelSchema {
                 message_encoding: STRUCT_ENCODING.to_owned(),
-                name: "arm_joints".to_owned(),
-                encoding: STRUCT_ENCODING.to_owned(),
-                data: layout.to_schema_json().into_bytes(),
+                schema: Some(RecordedSchema {
+                    name: "arm_joints".to_owned(),
+                    encoding: STRUCT_ENCODING.to_owned(),
+                    data: layout.to_schema_json().into_bytes(),
+                }),
                 metadata: BTreeMap::new(),
             }),
         },
@@ -192,9 +195,11 @@ fn a_role_a_message_lacks_has_no_row_at_its_time_and_never_a_zero() {
         id: "joints".parse().unwrap(),
         schema: Some(ChannelSchema {
             message_encoding: stored.message_encoding.to_owned(),
-            name: stored.schema_name,
-            encoding: stored.schema_encoding.to_owned(),
-            data: stored.schema_data,
+            schema: stored.schema.map(|schema| RecordedSchema {
+                name: schema.name,
+                encoding: schema.encoding.to_owned(),
+                data: schema.data,
+            }),
             metadata: stored.channel_metadata,
         }),
     }];

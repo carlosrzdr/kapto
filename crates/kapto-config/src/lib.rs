@@ -39,7 +39,7 @@ mod vocabulary;
 pub use deployment::{CliOverride, DeploymentConfig, Entry, Inputs};
 pub use destination::{Credentials, DEFAULT_LAYOUT, PLACEHOLDERS, SCHEMES, UploadDestination};
 pub use file::{ConfigFile, default_config_path, read_config_file, read_folder_file, unreadable};
-pub use keys::{DEPLOYMENT_KEYS, DefaultValue, Key};
+pub use keys::{DEPLOYMENT_KEYS, DefaultValue, Key, RECORDED_SETTINGS};
 pub use layout::{
     Column, DEFAULT_NAMED_LAYOUT, LAYOUT_COLUMN_KEYS, LAYOUT_EXAMPLE, LAYOUT_FILE, LAYOUT_KEYS,
     LAYOUT_PANEL_KEYS, LAYOUTS_FOLDER, Layout, MAX_LAYOUT_NAME, MAX_PANEL_TITLE, MAX_PANELS,

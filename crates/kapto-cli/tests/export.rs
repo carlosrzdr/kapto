@@ -13,6 +13,7 @@ use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, RecvTime};
 use kapto_testkit::TempDir;
@@ -33,9 +34,11 @@ fn recording(dir: &Path, with_topic: bool) -> std::path::PathBuf {
     if with_topic {
         force.schema = Some(ChannelSchema {
             message_encoding: "cdr".to_owned(),
-            name: "std_msgs/msg/Float64".to_owned(),
-            encoding: "ros2msg".to_owned(),
-            data: DEFINITION.to_vec(),
+            schema: Some(RecordedSchema {
+                name: "std_msgs/msg/Float64".to_owned(),
+                encoding: "ros2msg".to_owned(),
+                data: DEFINITION.to_vec(),
+            }),
             metadata: BTreeMap::from([("ros2.topic".to_owned(), "/gripper/force".to_owned())]),
         });
     }

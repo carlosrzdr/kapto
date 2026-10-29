@@ -293,7 +293,8 @@ Streams declared outside a package are still recorded, and the episode is
 
 `kapto-decode` turns payloads into named values. A stream can declare its
 message layout in `streams.toml`; the recorder stores that layout in the
-recording (as the MCAP channel's schema), so every recording can be decoded
+recording (as the MCAP channel's schema, or for JSON and ROS 2 streams in
+the channel's metadata beside it), so every recording can be decoded
 later: `kapto decode` reads a recording, piece by piece so its size doesn't
 matter, and prints each stream's values as a table or CSV. While
 recording, only the live view's tap decodes, off the recording path

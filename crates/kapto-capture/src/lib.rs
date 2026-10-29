@@ -33,6 +33,7 @@ pub use kept::{Kept, KeptHeld, KeptStream};
 pub use loss::{Accounting, LossCounters, LossDetection, StreamTotals};
 pub use post_roll::PostRoll;
 pub use pre_roll::{HeldMessage, PreRoll, PreRollStream, Waiting};
+pub use reader::RecordedSchema;
 pub use recover::{RecoveredEpisode, recover_interrupted};
 pub use ring::{Drainer, Filler, Received, RingConfig, RingStats, Sent, ring};
 pub use salvage::{Salvaged, salvage};

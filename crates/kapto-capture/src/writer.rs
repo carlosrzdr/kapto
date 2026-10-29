@@ -39,6 +39,7 @@ use crate::kept::Kept;
 use crate::loss::LossCounters;
 use crate::post_roll::PostRoll;
 use crate::pre_roll::PreRoll;
+use crate::reader::RecordedSchema;
 use crate::ring::{Drainer, RingConfig};
 
 /// How messages are compressed in the recording.
@@ -118,14 +119,9 @@ pub const RAW_ENCODING: &str = "kapto.raw";
 pub struct ChannelSchema {
     /// The channel's message encoding: how its payloads are laid out.
     pub message_encoding: String,
-    /// The schema's name.
-    pub name: String,
-    /// The schema's encoding: the format of `data`. Empty for none: the
-    /// channel is stored without a schema (MCAP's schema 0), its payloads
-    /// describing themselves, as JSON's do.
-    pub encoding: String,
-    /// The schema itself.
-    pub data: Vec<u8>,
+    /// Its schema; none (MCAP's schema 0) for payloads that describe
+    /// themselves, as JSON's do.
+    pub schema: Option<RecordedSchema>,
     /// What the channel's metadata holds besides, e.g. a ROS 2 stream's
     /// fields.
     pub metadata: BTreeMap<String, String>,
@@ -359,20 +355,18 @@ impl Recording {
         for spec in streams {
             // Schema 0 means "no schema" in MCAP.
             let added = match &spec.schema {
-                Some(schema) if schema.encoding.is_empty() => mcap.add_channel(
-                    0,
-                    spec.id.as_str(),
-                    &schema.message_encoding,
-                    &schema.metadata,
-                ),
-                Some(schema) => mcap
-                    .add_schema(&schema.name, &schema.encoding, &schema.data)
+                Some(channel) => channel
+                    .schema
+                    .as_ref()
+                    .map_or(Ok(0), |schema| {
+                        mcap.add_schema(&schema.name, &schema.encoding, &schema.data)
+                    })
                     .and_then(|schema_id| {
                         mcap.add_channel(
                             schema_id,
                             spec.id.as_str(),
-                            &schema.message_encoding,
-                            &schema.metadata,
+                            &channel.message_encoding,
+                            &channel.metadata,
                         )
                     }),
                 None => mcap.add_channel(0, spec.id.as_str(), RAW_ENCODING, &BTreeMap::new()),

@@ -229,10 +229,13 @@ whether it carries the package's meshes (`capture.attach_meshes`), and
 `left_out.<path>` the SHA-256 of each package file it doesn't (see
 below), so it can be matched to a package later. `settings.<key>` is
 each other setting of the [configuration](configuration.md) that
-shaped what it holds, as `kapto config` shows it: `capture.pre_roll_max`,
-`capture.udp_receive_buffer`, `capture.writer_stall`,
-`capture.batch_messages` and `capture.disk_stop_below`. Never a
-secret.
+shaped what it holds, as `kapto config` shows it:
+`capture.pre_roll_max`,
+`capture.udp_receive_buffer`,
+`capture.writer_stall`,
+`capture.batch_messages` and `capture.disk_stop_below`
+(`capture.udp_receive_buffer` as asked for: the system may grant
+less, which capture warns of). Never a secret.
 
 | Name | Value |
 |---|---|

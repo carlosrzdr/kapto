@@ -13,6 +13,7 @@ use std::ops::ControlFlow;
 use std::path::Path;
 use std::time::Duration;
 
+use kapto_capture::RecordedSchema;
 use kapto_capture::reader::{
     read_events, read_events_through, read_recording, read_start, recorded_channels,
 };
@@ -38,9 +39,11 @@ fn channels() -> Vec<ChannelSpec> {
     let mut arm = ChannelSpec::from((0, "arm".parse().unwrap()));
     arm.schema = Some(ChannelSchema {
         message_encoding: "kapto.struct/v1".to_owned(),
-        name: "arm".to_owned(),
-        encoding: "kapto.struct/v1".to_owned(),
-        data: b"{}".to_vec(),
+        schema: Some(RecordedSchema {
+            name: "arm".to_owned(),
+            encoding: "kapto.struct/v1".to_owned(),
+            data: b"{}".to_vec(),
+        }),
         metadata: BTreeMap::new(),
     });
     vec![arm, ChannelSpec::from((1, "status".parse().unwrap()))]

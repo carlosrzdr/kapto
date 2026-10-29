@@ -614,6 +614,9 @@ fn recording() -> String {
     };
     let start = example_start();
     let capture = example_capture();
+    let recorded = match kapto_config::RECORDED_SETTINGS.map(|key| format!("`{key}`")) {
+        [rest @ .., last] => format!("{} and {last}", rest.join(",\n")),
+    };
     let mut page = String::from(HEADER);
     let channels = recording_channels();
     let _ = write!(
@@ -647,10 +650,10 @@ fn recording() -> String {
          `left_out.<path>` the SHA-256 of each package file it doesn't (see\n\
          below), so it can be matched to a package later. `settings.<key>` is\n\
          each other setting of the [configuration](configuration.md) that\n\
-         shaped what it holds, as `kapto config` shows it: `capture.pre_roll_max`,\n\
-         `capture.udp_receive_buffer`, `capture.writer_stall`,\n\
-         `capture.batch_messages` and `capture.disk_stop_below`. Never a\n\
-         secret.\n\n\
+         shaped what it holds, as `kapto config` shows it:\n\
+         {recorded}\n\
+         (`capture.udp_receive_buffer` as asked for: the system may grant\n\
+         less, which capture warns of). Never a secret.\n\n\
          {}\n\
          ### `{SUMMARY_RECORD}`\n\n\
          Written when recording ends, before the file is closed, so a recording\n\

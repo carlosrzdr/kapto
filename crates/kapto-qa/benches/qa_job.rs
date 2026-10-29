@@ -22,6 +22,7 @@ use std::hint::black_box;
 use std::path::{Path, PathBuf};
 
 use criterion::{BenchmarkId, Criterion, criterion_group, criterion_main};
+use kapto_capture::RecordedSchema;
 use kapto_capture::{Batch, ChannelSchema, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_core::{ClockMap, ClockSample, RecvTime, StreamId};
 use kapto_decode::{FieldSpec, STRUCT_ENCODING, ScalarType, StructLayout};
@@ -57,9 +58,11 @@ fn recorded(folder: &Path, messages: u32, values: usize) -> PathBuf {
         id: "arm".parse::<StreamId>().unwrap(),
         schema: Some(ChannelSchema {
             message_encoding: STRUCT_ENCODING.to_owned(),
-            name: "arm".to_owned(),
-            encoding: STRUCT_ENCODING.to_owned(),
-            data: layout.to_schema_json().into_bytes(),
+            schema: Some(RecordedSchema {
+                name: "arm".to_owned(),
+                encoding: STRUCT_ENCODING.to_owned(),
+                data: layout.to_schema_json().into_bytes(),
+            }),
             metadata: BTreeMap::new(),
         }),
     };
