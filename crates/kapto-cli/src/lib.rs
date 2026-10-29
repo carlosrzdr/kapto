@@ -618,6 +618,15 @@ enum ConfigCommand {
     Show,
 }
 
+/// `bytes` in MiB, to a tenth, with the unit: what Kapto says of a size.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "a size shown to a tenth of a MiB"
+)]
+pub(crate) fn mebibytes(bytes: u64) -> String {
+    format!("{:.1} MiB", bytes as f64 / f64::from(1 << 20))
+}
+
 /// `count` and the word for it: `one` for a single thing, otherwise `many`.
 pub(crate) fn counted(count: usize, one: &str, many: &str) -> String {
     format!("{count} {}", if count == 1 { one } else { many })

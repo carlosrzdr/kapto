@@ -150,21 +150,13 @@ fn described(overview: &UploadsOverview) -> String {
                 "  {} to {}: {} of {}",
                 upload.episode,
                 upload.destination,
-                mebibytes(upload.bytes_sent),
-                mebibytes(upload.bytes_total)
+                crate::mebibytes(upload.bytes_sent),
+                crate::mebibytes(upload.bytes_total)
             ),
         };
     }
     let _ = writeln!(text, "{} episodes waiting to upload", overview.waiting);
     text
-}
-
-#[allow(
-    clippy::cast_precision_loss,
-    reason = "a size shown to a tenth of a MiB"
-)]
-pub(crate) fn mebibytes(bytes: u64) -> String {
-    format!("{:.1} MiB", bytes as f64 / f64::from(1 << 20))
 }
 
 /// Asks serve, over the job socket in `data_dir`, to try `episode`'s failed

@@ -113,18 +113,14 @@ fn control_connections(deployment: &DeploymentConfig) -> usize {
 /// What capture's threads take at most, said when it starts, with what its
 /// receivers hold for themselves, `held`, among it.
 fn threads_said(memory: &ThreadMemory, held: ReceiverBuffers) -> String {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "a size shown to a tenth of a MiB"
-    )]
-    let mib = |bytes: usize| bytes as f64 / f64::from(1 << 20);
+    let mib = |bytes: usize| crate::mebibytes(u64::try_from(bytes).unwrap_or(u64::MAX));
     let named: Vec<String> = [
         (held.tcp, "the TCP inputs' framing buffers"),
         (held.ros2, "the ROS 2 subscriptions' message buffers"),
     ]
     .into_iter()
     .filter(|&(bytes, _)| bytes > 0)
-    .map(|(bytes, what)| format!("{what} {:.1} MiB", mib(bytes)))
+    .map(|(bytes, what)| format!("{what} {}", mib(bytes)))
     .collect();
     let receivers = if named.is_empty() {
         String::new()
@@ -132,7 +128,7 @@ fn threads_said(memory: &ThreadMemory, held: ReceiverBuffers) -> String {
         format!(" ({})", named.join(", "))
     };
     format!(
-        "Threads: {}, their stacks and own buffers {:.1} MiB{receivers}, with an episode being \
+        "Threads: {}, their stacks and own buffers {}{receivers}, with an episode being \
          closed while the next is recorded and {} control connections open, the most \
          answered at once; an episode waiting to be closed keeps only its digest and its open \
          file.",
@@ -823,6 +819,11 @@ mod tests {
             "the simulation's time may be as late as three sends"
         );
         assert_eq!(at(None).0, Duration::from_secs(1) / 60, "60 by default");
+        assert_eq!(
+            at(Some("240")).1,
+            Duration::from_millis(48),
+            "never less late than at 60, as a thread's waking doesn't speed up"
+        );
     }
 
     #[test]

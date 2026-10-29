@@ -467,30 +467,19 @@ impl Station {
                 Some(format!("{name} {} s", held.seconds.as_secs_f64()))
             })
             .collect();
-        #[allow(
-            clippy::cast_precision_loss,
-            reason = "a size shown to a tenth of a MiB"
-        )]
-        let mib = self.pre_roll.memory_bytes() as f64 / f64::from(1 << 20);
+        let bytes = u64::try_from(self.pre_roll.memory_bytes()).unwrap_or(u64::MAX);
         Some(format!(
             "Pre-roll: each episode starts with the last seconds before it of {}, and with every \
-             other stream from when it was asked; {mib:.1} MiB set aside.",
-            streams.join(", ")
+             other stream from when it was asked; {} set aside.",
+            streams.join(", "),
+            crate::mebibytes(bytes)
         ))
     }
 
     /// What capture says of the messages it keeps for every episode, if any
-    /// stream's are: which streams, and the memory set aside for them.
+    /// stream's are: see [`kept_said`].
     pub(crate) fn kept_said(&self) -> Option<String> {
-        if self.kept.is_empty() {
-            return None;
-        }
-        let streams: Vec<&str> = self
-            .kept
-            .streams()
-            .filter_map(|stream| Some(self.plan.streams.get(usize::from(stream))?.id.as_str()))
-            .collect();
-        Some(kept_line(&streams, self.kept.memory_bytes()))
+        kept_said(&self.plan, &self.kept)
     }
 
     /// Records one episode, asked for at `asked`, into the data directory
@@ -1487,31 +1476,27 @@ pub(crate) fn one(error: KaptoError) -> Vec<KaptoError> {
     vec![error]
 }
 
-/// The line saying which streams' messages every episode starts with, and
-/// the `bytes` set aside for them.
-fn kept_line(streams: &[&str], bytes: usize) -> String {
-    #[allow(
-        clippy::cast_precision_loss,
-        reason = "a size shown to a tenth of a MiB"
-    )]
-    let mib = bytes as f64 / f64::from(1 << 20);
-    format!(
+/// What capture says of the messages `kept` holds for every episode, if
+/// any stream of `plan` has them kept: which streams, and the memory set
+/// aside for them.
+pub(crate) fn kept_said(plan: &Plan, kept: &Kept) -> Option<String> {
+    if kept.is_empty() {
+        return None;
+    }
+    let streams: Vec<&str> = kept
+        .streams()
+        .filter_map(|stream| Some(plan.streams.get(usize::from(stream))?.id.as_str()))
+        .collect();
+    let bytes = u64::try_from(kept.memory_bytes()).unwrap_or(u64::MAX);
+    Some(format!(
         "Kept messages: each episode starts with the newest kept of {}, as many as each \
-         subscription's depth for each publisher; {mib:.1} MiB set aside.",
-        streams.join(", ")
-    )
+         subscription's depth for each publisher; {} set aside.",
+        streams.join(", "),
+        crate::mebibytes(bytes)
+    ))
 }
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn capture_says_which_streams_messages_are_kept_and_the_memory_set_aside_for_them() {
-        assert_eq!(
-            kept_line(&["tf_static", "map"], 3 << 19),
-            "Kept messages: each episode starts with the newest kept of tf_static, map, as many \
-             as each subscription's depth for each publisher; 1.5 MiB set aside."
-        );
-    }
-
     use std::net::UdpSocket;
 
     use kapto_config::{ConfigFile, parse_streams};

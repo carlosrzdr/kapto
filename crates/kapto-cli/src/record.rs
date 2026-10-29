@@ -1358,6 +1358,16 @@ mod tests {
                 .unwrap(),
             }]
         );
+        // Said when capture starts, with the memory set aside: four of its
+        // slots for each of eight publishers.
+        let said = crate::station::kept_said(&plan, &kapto_capture::Kept::new(&plan.kept));
+        assert_eq!(
+            said.as_deref(),
+            Some(
+                "Kept messages: each episode starts with the newest kept of tf_static, as many \
+                 as each subscription's depth for each publisher; 0.0 MiB set aside."
+            )
+        );
         // Sized as for a stream of its depth's rate.
         let sized = declarations(
             "[streams.tf]\nrate_hz = 4\n\

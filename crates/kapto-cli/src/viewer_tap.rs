@@ -32,9 +32,11 @@ pub(crate) fn send_interval(display_rate: u32) -> Duration {
 
 /// How old the simulation's time the tap keeps may be when read, sending
 /// every `send_interval`: decoded once per send, from messages that waited
-/// up to one interval, with as much again for the thread running late.
+/// up to one interval, with two more for the thread running late; never
+/// less than three sends at sixty a second, as how late a thread wakes
+/// doesn't shrink with a faster display.
 pub(crate) fn simulated_lateness(send_interval: Duration) -> Duration {
-    send_interval * 3
+    (send_interval * 3).max(Duration::from_millis(48))
 }
 
 /// Where the live view's samples and frames go, and how often: the

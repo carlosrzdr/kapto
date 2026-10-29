@@ -187,7 +187,7 @@ fn import(
         imported.folder.display(),
         imported.urdf.display(),
         imported.copied.len(),
-        crate::upload::mebibytes(bytes),
+        crate::mebibytes(bytes),
     );
     if !imported.left_out.is_empty() {
         outln!(
