@@ -910,9 +910,11 @@ files verified, or also clean, or its checks accepting it), hands it out
 with the destinations it goes to then, and when an upload job ends queues
 it again for one it came to qualify for meanwhile. An upload that failed
 is tried again by itself once its destination's `upload.retry_failed_after`
-has passed since it failed (an hour by default), and only if the episode
-still qualifies: serve queues it again when the lane next asks for an
-upload, and hands out a failed destination only once its wait is over.
+has passed since it failed (an hour by default), if it failed in a way
+trying again may help (`upload.unreachable`, `upload.verify_failed`) and
+the episode still qualifies: serve queues it again when the lane next
+asks for an upload, and hands out a failed destination only once its wait
+is over. One that would fail the same way waits to be tried again by hand.
 Serve also decides which episodes may be deleted here, as
 `upload.delete_local` says (`kapto_server::retention`): at most every ten
 seconds, as a lane asks for work, it queues a `delete` job for each episode

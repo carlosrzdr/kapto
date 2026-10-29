@@ -386,7 +386,7 @@ pub const DEPLOYMENT_KEYS: &[Key] = &[
     Key {
         path: "upload.retry_failed_after",
         value_type: ValueType::Seconds,
-        help: "How long, in seconds, before an episode whose upload failed is tried again by itself.",
+        help: "How long, in seconds, before an episode whose upload failed is tried again by itself, when trying again may help: the destination didn't answer, or a file didn't verify. One that would fail the same way, such as refused credentials, waits to be tried again by hand.",
         default: DefaultValue::Fixed("3600"),
     },
     Key {

@@ -144,7 +144,9 @@ does each destination's *Test* button on the page's Uploads tab.
 `kapto upload status` shows where uploads are, from `kapto.db`: each
 destination's episodes uploaded, uploading and failed, how many requests it
 throttled, and each upload not done, with its bytes or why it failed. A
-failed upload is tried again by itself after `upload.retry_failed_after`;
+failed upload is tried again by itself after `upload.retry_failed_after`
+if the destination didn't answer or a file didn't verify, and otherwise
+waits for what its remedy names to be fixed;
 `kapto upload retry <episode>` asks a running `kapto serve` to try it
 again now, as do `POST /api/episodes/{id}/uploads/retry` and *Retry
 now* on the Uploads tab, which shows the same, with how fast each upload

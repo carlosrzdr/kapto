@@ -555,6 +555,59 @@ fn a_failed_upload_is_tried_again_once_its_destinations_retry_failed_after_has_p
     assert_eq!(cloud.state, UploadState::Failed);
 }
 
+#[test]
+fn an_upload_failed_in_a_way_trying_again_wont_fix_waits_for_someone_then_goes_at_once() {
+    let folder = scratch("retry-stuck-upload");
+    let data = folder.join("data");
+    let dir = data.join(FIRST);
+    std::fs::create_dir_all(&dir).unwrap();
+    kapto_testkit::episode(
+        FIRST,
+        (1, 2),
+        vec![kapto_testkit::stream("arm_joints", 100)],
+    )
+    .write(&dir)
+    .unwrap();
+    let store = Writer::open(&folder.join(DATABASE_FILE)).unwrap();
+    // Due again at once, were it to be tried by itself at all.
+    let uploads = Uploads {
+        destinations: vec![Destination {
+            retry_failed_after: Duration::ZERO,
+            ..destination("nas", UploadWhen::Finalised)
+        }],
+        data_dir: data,
+        retention: Retention::default(),
+    };
+    let _server =
+        JobServer::listen_with_uploads(&folder.join(JOB_SOCKET), store.clone(), Some(uploads))
+            .unwrap();
+    let mut worker = Worker::connect(&folder);
+    worker.ask(r#"{"request":"hello","version":1}"#);
+    store.enqueue(VERIFY, FIRST).unwrap();
+    let verify = worker.ask(r#"{"request":"next","kinds":["verify"]}"#)["job"]["id"].clone();
+    finish(&mut worker, verify.as_i64().unwrap(), None);
+    let upload = worker.ask(r#"{"request":"next","kinds":["upload"]}"#)["job"].clone();
+    let start =
+        json!({"request": "upload_start", "episode": FIRST, "destination": "nas", "key": "one"});
+    worker.ask(&start.to_string());
+    // Refused: the credentials don't allow it, which an hour won't change.
+    let denied = json!({"code": "upload.denied", "message": "access denied"});
+    let failed = json!({"request": "upload_failed", "episode": FIRST, "destination": "nas",
+                        "failure": denied});
+    assert_eq!(worker.ask(&failed.to_string())["response"], "saved");
+    let finished = json!({"request": "finished", "job": upload["id"], "failure": denied});
+    worker.ask(&finished.to_string());
+    let next = r#"{"request":"next","kinds":["upload"]}"#;
+    assert_eq!(worker.ask(next)["job"], Value::Null, "not tried by itself");
+    // Fixed, and asked for by hand: tried at once.
+    let retried = json!({"request": "retry_uploads", "episode": FIRST});
+    assert_eq!(
+        worker.ask(&retried.to_string())["destinations"],
+        json!(["nas"])
+    );
+    assert_eq!(worker.ask(next)["job"]["destinations"], json!(["nas"]));
+}
+
 /// Serve with `retention`, and FIRST and SECOND indexed, those in
 /// `uploaded` uploaded to `nas`; a worker connected to it.
 fn retaining(test: &str, retention: Retention, uploaded: &[&str]) -> (Writer, JobServer, Worker) {

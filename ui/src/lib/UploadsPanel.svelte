@@ -143,7 +143,11 @@
           {#if upload.failed_utc_ns === 0}
             <p class="remedy">Queued to be tried again.</p>
           {:else}
-            <p class="remedy">It is tried again by itself later, or now:</p>
+            <p class="remedy">
+              {upload.stuck
+                ? "It isn't tried again by itself: once what it says is fixed, try it again:"
+                : "It is tried again by itself later, or now:"}
+            </p>
             <button
               type="button"
               class="secondary"

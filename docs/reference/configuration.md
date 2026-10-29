@@ -633,7 +633,7 @@ How many times a file is tried before its episode's upload fails. A request the 
 
 ## `upload.retry_failed_after`
 
-How long, in seconds, before an episode whose upload failed is tried again by itself.
+How long, in seconds, before an episode whose upload failed is tried again by itself, when trying again may help: the destination didn't answer, or a file didn't verify. One that would fail the same way, such as refused credentials, waits to be tried again by hand.
 
 | | |
 |---|---|

@@ -97,6 +97,9 @@ describe("UploadsPanel", () => {
     const retrying = within(row("ep_unreachable")).getByText(/connection refused/);
     expect(retrying.classList.contains("retrying")).toBe(true);
     expect(retrying.classList.contains("problem")).toBe(false);
+    // Only one only retrying is said to be tried again by itself.
+    expect(within(row("ep_unreachable")).getByText(/tried again by itself later/)).toBeTruthy();
+    expect(within(row("ep_failed")).getByText(/isn't tried again by itself/)).toBeTruthy();
   });
 
   it("doesn't say a destination's uploads failed while every one is only retrying", () => {

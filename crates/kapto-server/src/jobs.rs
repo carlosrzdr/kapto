@@ -329,14 +329,31 @@ impl Destination {
         })
     }
 
-    /// Whether failed `upload` may be tried again at `now`.
+    /// Whether failed `upload` may be tried again at `now`: by itself once
+    /// `retry_failed_after` has passed, if trying again may help; asked for
+    /// by hand, at once (its time of failure made zero), whatever it failed
+    /// with.
     fn may_retry(&self, upload: &Upload, now: i64) -> bool {
         let wait = i64::try_from(self.retry_failed_after.as_nanos()).unwrap_or(i64::MAX);
+        let by_hand = upload.failed_utc_ns == Some(0);
         upload.state == UploadState::Failed
+            && (by_hand || retries_by_itself(upload))
             && upload
                 .failed_utc_ns
                 .is_some_and(|failed| now.saturating_sub(failed) >= wait)
     }
+}
+
+/// Whether failed `upload` is tried again by itself: it failed in a way
+/// trying again may help, the destination not answering or a file not
+/// verifying. One that would fail the same way waits for someone to fix
+/// what its remedy names and try it again; so does one failed without a
+/// cause recorded, not known to pass by itself.
+pub(crate) fn retries_by_itself(upload: &Upload) -> bool {
+    upload
+        .failure
+        .as_ref()
+        .is_some_and(|failure| kapto_upload::episode::retrying_may_help(&failure.code))
 }
 
 /// Serve's end of the job socket. Dropping it stops listening and removes

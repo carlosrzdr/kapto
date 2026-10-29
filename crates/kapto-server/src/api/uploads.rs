@@ -11,7 +11,6 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use kapto_core::{ErrorCode, KaptoError};
 use kapto_store::{Deletion, JobState, Reader, Upload, UploadState};
-use kapto_upload::episode::retrying_may_help;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -285,14 +284,9 @@ fn status(upload: &Upload) -> UploadStatus {
     }
 }
 
-/// Whether `upload` failed and trying it again won't help; one failed
-/// without a cause recorded isn't known to pass by itself either.
+/// Whether `upload` failed and isn't tried again by itself.
 fn stuck(upload: &Upload) -> bool {
-    upload.state == UploadState::Failed
-        && !upload
-            .failure
-            .as_ref()
-            .is_some_and(|failure| retrying_may_help(&failure.code))
+    upload.state == UploadState::Failed && !crate::jobs::retries_by_itself(upload)
 }
 
 fn deletion(deletion: Deletion) -> EpisodeDeletion {
