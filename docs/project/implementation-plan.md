@@ -279,7 +279,7 @@ transport later is then one new module and its tests, not a rewrite.
 | Transports | `Transport` (`kapto-transport`) | Batch buffers, receive timestamps, accounting, reconnect-as-gap, allow-lists | UDP, TCP, ROS 2 | Serial, CAN, shm, WebSocket, gRPC, OPC UA (TRN-9) |
 | Decoders | `Decoder` (`kapto-decode`) | Field model (names, units, scale), raw passthrough, error counting | Struct layout, CDR, Protobuf, FlatBuffers, JSON, MsgPack | Custom vendor formats |
 | Importers | `Importer` (`kapto-capture`) | Folder watching, completeness detection, episode creation | MCAP, ROS 2 bag | ROS 1 bag, PX4 ULog, `.rrd`, LeRobot (TRN-12) |
-| Exporters | `Exporter` (`kapto-store`) | Episode selection, resampling, plan application, progress | (P2) LeRobot, HDF5, Parquet, `.rrd` | Vendor formats |
+| Exporters | `Exporter` (`kapto-store`) | Episode selection, resampling, plan application, progress | (P2) Parquet, HDF5, `.rrd` | Vendor formats |
 | Checks | `Check` (`kapto-qa`) | Gate/advisory, params, results schema, worker isolation | Built-ins + Python plugins | — |
 | Relevance scorers | `Scorer` (`kapto-select`) | Score model, plan building, tiers, audit | Built-ins + Python plugins | Learned scorers (REL-12) |
 | Triggers | `TriggerSource` (`kapto-capture`) | Debounce, keep windows, episode cutting | ROS 2, UDP/TCP command, stream bit, HID | MQTT, GPIO |
@@ -976,7 +976,7 @@ implementations of existing extension points (§2.6):
 |---|---|
 | Serial, CAN, shm, WebSocket, gRPC, OPC UA (TRN-9) | `Transport` |
 | ROS 1, PX4 ULog, `.rrd`, LeRobot import (TRN-12) | `Importer` |
-| LeRobot, HDF5, Parquet, `.rrd` export (STO-6, PY-8) | `Exporter` |
+| Parquet, HDF5, `.rrd` export (STO-6, PY-8) | `Exporter` |
 | Several destinations, routing, object tags (UPL-10, UPL-11); SFTP, Google Drive | `Destination` + engine routing |
 | Learned scorers (REL-12) | `Scorer` |
 | Drift across sessions (QA-6) | `Check` on STO-7 history |
