@@ -68,6 +68,7 @@ fn serve_runs_capture_the_bridge_and_the_worker_and_stops_them_on_sigterm() {
                 profile: None,
                 task: None,
                 waive: Vec::new(),
+                run: std::collections::BTreeMap::default(),
             })
             .unwrap(),
         Response::Started { .. }
@@ -425,6 +426,7 @@ fn capture_finishes_its_episode_when_serve_is_killed_then_ends_while_the_others_
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: std::collections::BTreeMap::default(),
         })
         .unwrap()
     else {
@@ -486,6 +488,7 @@ fn a_capture_left_idle_by_a_killed_serve_ends_and_the_next_serve_records() {
                 profile: None,
                 task: None,
                 waive: Vec::new(),
+                run: std::collections::BTreeMap::default(),
             })
             .unwrap(),
         Response::Started { .. }

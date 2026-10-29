@@ -8,6 +8,7 @@
 //! Kapto found in it and where to watch it. Each step waits for Enter, so a
 //! presenter can talk over it, or runs on by itself with `--unattended`.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, IsTerminal};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -183,6 +184,7 @@ impl Story<'_> {
             Some("pick_and_place"),
         )?;
         let start = |duration_s| Request::Start {
+            run: BTreeMap::new(),
             duration_s,
             profile: profile.clone().map(Box::new),
             task: task.clone().map(Box::new),
@@ -330,7 +332,7 @@ fn marked(phase: Phase) -> Request {
         id: Some("showcase".to_owned()),
         source: "cli".to_owned(),
         text: (phase == Phase::Begin).then(|| "the robot misbehaves".to_owned()),
-        attributes: std::collections::BTreeMap::new(),
+        attributes: BTreeMap::new(),
     }))
 }
 

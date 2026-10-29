@@ -2889,6 +2889,16 @@
               }
             ]
           },
+          "run": {
+            "type": "object",
+            "description": "What it was run with, as given with Start, e.g. a simulation's\nscene and seed; empty if nothing was given.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
           "started_utc_ns": {
             "type": "integer",
             "format": "int64",
@@ -5287,6 +5297,16 @@
               "null"
             ],
             "description": "The ID of the session profile to record it with (`/api/profiles`):\nit must be for the robot package Kapto runs. A copy of the profile\nas it is now is kept in the episode."
+          },
+          "run": {
+            "type": "object",
+            "description": "What the episode is run with, kept in it as given, e.g. a\nsimulation's `{\"scene\": \"kitchen\", \"seed\": \"42\"}`: at most 64\nnames, each 1 to 64 letters, digits, `_`, `-` or `.`, each text up\nto 1024 characters.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "task": {
             "type": [

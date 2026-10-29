@@ -205,6 +205,7 @@ fn start(client: &mut ControlClient) -> String {
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: std::collections::BTreeMap::default(),
         })
         .unwrap()
     {
@@ -572,6 +573,7 @@ fn no_episode_starts_on_a_disk_below_the_stopping_limit_and_a_low_one_still_reco
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: std::collections::BTreeMap::default(),
         })
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::CaptureDiskNearlyFull);
@@ -609,6 +611,7 @@ fn orders_that_dont_fit_what_capture_is_doing_are_refused_with_their_cause() {
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: std::collections::BTreeMap::default(),
         })
         .unwrap_err();
     assert_eq!(error.code(), ErrorCode::CaptureAlreadyRecording);
@@ -942,6 +945,7 @@ fn an_episode_started_with_a_duration_ends_by_itself() {
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: std::collections::BTreeMap::default(),
         })
         .unwrap();
     capture.send(200);
@@ -1319,6 +1323,7 @@ fn pre_flight_runs_at_start_and_on_demand_and_never_while_recording() {
                 profile: None,
                 task: None,
                 waive: Vec::new(),
+                run: std::collections::BTreeMap::default(),
             })
             .unwrap(),
         Response::Started { .. }

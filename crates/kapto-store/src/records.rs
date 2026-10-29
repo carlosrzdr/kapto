@@ -53,6 +53,11 @@ pub struct EpisodeStart {
     /// The task it is recorded for, if one was chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub task: Option<SessionTask>,
+    /// What whoever started it ran it with, as given with Start: a
+    /// simulation's scene, seed and randomised parameters, written under
+    /// `run.<name>`.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub run: BTreeMap<String, String>,
 }
 
 impl EpisodeStart {
@@ -72,7 +77,15 @@ impl EpisodeStart {
             package,
             profile,
             task,
+            run: BTreeMap::new(),
         }
+    }
+
+    /// The same, run with `run`.
+    #[must_use]
+    pub fn with_run(mut self, run: BTreeMap<String, String>) -> Self {
+        self.run = run;
+        self
     }
 
     /// The `kapto.episode` record's entries.
@@ -130,6 +143,12 @@ impl EpisodeStart {
             package,
             profile,
             task,
+            run: entries
+                .iter()
+                .filter_map(|(name, value)| {
+                    Some((name.strip_prefix("run.")?.to_owned(), value.clone()))
+                })
+                .collect(),
         })
     }
 }
@@ -357,6 +376,12 @@ mod tests {
                 }),
             ),
         );
+        // What it was run with, a name's dot kept as part of it.
+        let start = start.with_run(BTreeMap::from([
+            ("light.level".to_owned(), "0.7".to_owned()),
+            ("seed".to_owned(), "42".to_owned()),
+        ]));
+        assert_eq!(start.record()["run.light.level"], "0.7");
         assert_eq!(
             EpisodeStart::from_record(&start.record()),
             Some(start.clone())
@@ -365,6 +390,7 @@ mod tests {
             package: None,
             profile: None,
             task: None,
+            run: BTreeMap::new(),
             ..start.clone()
         };
         assert_eq!(

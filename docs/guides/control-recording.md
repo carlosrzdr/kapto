@@ -25,7 +25,7 @@ answers on `http://127.0.0.1:7700/api`, on this machine only; the settings
 | Call | What it does | Answer |
 |---|---|---|
 | `GET /api/version` | Kapto's version and the API's | `{"kapto": "0.0.0", "api": 1}` |
-| `POST /api/episodes/start` | Starts recording an episode; answers once it is being recorded. `"waive"` lists the failed pre-flight checks to record despite (below) | `201` and `{"episode": "<id>"}` |
+| `POST /api/episodes/start` | Starts recording an episode; answers once it is being recorded. `"waive"` lists the failed pre-flight checks to record despite (below); `"run"` what the episode is run with (below) | `201` and `{"episode": "<id>"}` |
 | `POST /api/episodes/stop` | Stops recording; answers once the episode is finalised, so its folder is complete | `{"episode": "<id>"}` |
 | `POST /api/episodes/abort` | Stops recording and deletes the episode: for a failed attempt that isn't worth keeping | `{"episode": "<id>"}` |
 | `POST /api/episodes/events` | Sends an event: something that happened, or the beginning, end or whole of a stretch. Recorded in the episode being recorded (below) | `201` and `{"event": {…}, "episode": "<id>"}` |
@@ -112,6 +112,27 @@ record anyway by waiving each failed check by its code:
 not waived still refuses, and the episode keeps the run, saying which checks
 were waived. With `capture.preflight = "warn"` in `kapto.toml`, a failed
 check never refuses a start.
+
+## What an episode is run with
+
+A program running many episodes, such as a simulation's script, can say
+with each start what that episode was run with: a scene, a seed, the
+parameters it randomised. Each is a name and a text, kept as given in the
+episode's `episode.json` (`run`) and in its recording (`run.<name>` in the
+`kapto.episode` record), so the recording alone says how it was made:
+
+```sh
+curl -fsS -X POST -H 'Content-Type: application/json' \
+  -d '{"run": {"scene": "kitchen", "seed": "42", "light.level": "0.7"}}' \
+  http://127.0.0.1:7700/api/episodes/start
+curl -fsS -X POST -H 'Content-Type: application/json' -d '{}' \
+  http://127.0.0.1:7700/api/episodes/stop
+```
+
+Names are 1 to 64 letters, digits, `_`, `-` or `.`, at most 64 of them,
+each text up to 1024 characters; anything else is refused with
+`api.invalid_request` before capture is asked. From a shell,
+`kapto episode start --run scene=kitchen --run seed=42` does the same.
 
 ## Marking what happened
 

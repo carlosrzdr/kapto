@@ -144,9 +144,10 @@ fn recording_carries(folder: &Path, episode: &Episode, package: &Path) {
     }
 }
 
-#[test]
-fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
-    let folder = scratch("session");
+/// The sample arm's package in `folder` on a free port, with a mesh, and
+/// a configuration folder with profiles for it and for another package,
+/// and a task: answers with the package's folder.
+fn session_folder(folder: &Path) -> PathBuf {
     // The sample arm's package, on a free port.
     let package = folder.join("arm7");
     copy_folder(&root().join("packages/arm7"), &package);
@@ -176,6 +177,19 @@ fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
         "name = \"Pick and place\"\nsubtasks = [\"reach\", \"grasp\"]\n",
     );
 
+    package
+}
+
+#[test]
+fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
+    let folder = scratch("session");
+    let package = session_folder(&folder);
+    let streams = package.join("streams.toml");
+    let saved = |path: &str, contents: &str| {
+        let path = folder.join("config").join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, contents).unwrap();
+    };
     let capture = Command::new(env!("CARGO_BIN_EXE_kapto"))
         .args(["capture", "--streams"])
         .arg(&streams)
@@ -196,6 +210,14 @@ fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
     let refusal = String::from_utf8(other.stderr).unwrap();
     assert!(refusal.contains("error[profile.unavailable]"), "{refusal}");
     assert!(refusal.contains("profile `cobot_day` records robot package `cobot`, and capture records robot package `arm7`"), "{refusal}");
+    // A run setting that can't be kept as given: refused, nothing recorded.
+    let unkept = episode_start(&folder, &["--run", "scene name=kitchen"]);
+    assert!(!unkept.status.success());
+    assert!(
+        String::from_utf8(unkept.stderr)
+            .unwrap()
+            .contains("error[api.invalid_request]")
+    );
     let missing = episode_start(&folder, &["--task", "stacking"]);
     assert!(
         String::from_utf8(missing.stderr)
@@ -212,6 +234,10 @@ fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
             "pick_and_place",
             "--duration",
             "1",
+            "--run",
+            "scene=kitchen",
+            "--run",
+            "light.level=0.7",
         ],
     );
     assert!(
@@ -257,6 +283,12 @@ fn an_episode_keeps_the_profile_and_task_it_was_started_with_as_they_were() {
     );
     assert_eq!(task.hash.clone(), Some(content_hash(&task)));
     assert_eq!(episode.package.unwrap().id, "arm7");
+    // What it was run with, as given, in `episode.json` and the recording.
+    let run = std::collections::BTreeMap::from([
+        ("light.level".to_owned(), "0.7".to_owned()),
+        ("scene".to_owned(), "kitchen".to_owned()),
+    ]);
+    assert_eq!(episode.run, run);
 
     stop_gracefully(capture);
 }

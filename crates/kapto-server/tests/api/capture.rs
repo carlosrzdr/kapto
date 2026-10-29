@@ -83,6 +83,53 @@ async fn an_episode_is_started_with_copies_of_the_profile_and_task_asked_for() {
     );
 }
 
+/// A capture process that starts only when asked with a run's settings.
+fn started_with_run(request: &Request) -> Response {
+    match request {
+        Request::Start { run, .. } if run.get("seed").map(String::as_str) == Some("42") => {
+            Response::Started {
+                episode: "20260310T120000.000Z-1a2b3c4d".into(),
+            }
+        }
+        _ => Response::error(&KaptoError::new(ErrorCode::CaptureControlInvalidRequest)),
+    }
+}
+
+#[tokio::test]
+async fn an_episode_is_started_with_what_it_is_run_with_and_a_name_it_cant_keep_is_refused() {
+    let folder = scratch("start-run");
+    let _capture = FakeCapture::start(&folder.join("capture.sock"), started_with_run);
+    let body = json!({"run": {"scene": "kitchen", "seed": "42"}}).to_string();
+    let (status, answer) = call(
+        state(&folder),
+        "POST",
+        "/api/episodes/start",
+        Some(("application/json", &body)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    // A name with a space, or too many names: refused, capture not asked.
+    for run in [
+        json!({"scene name": "kitchen"}),
+        json!(
+            (0..65)
+                .map(|n| (format!("n{n}"), json!("x")))
+                .collect::<serde_json::Map<_, _>>()
+        ),
+    ] {
+        let body = json!({ "run": run }).to_string();
+        let (status, answer) = call(
+            state(&folder),
+            "POST",
+            "/api/episodes/start",
+            Some(("application/json", &body)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{answer}");
+        assert_eq!(answer["code"], "api.invalid_request", "{answer}");
+    }
+}
+
 #[tokio::test]
 async fn starting_and_stopping_go_to_capture_and_its_refusals_come_back_as_conflicts() {
     let folder = scratch("control");

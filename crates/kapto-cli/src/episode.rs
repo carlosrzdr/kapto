@@ -3,6 +3,7 @@
 //! `kapto episode`: orders for a running `kapto capture`, over its control
 //! socket.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
@@ -38,6 +39,10 @@ pub(crate) enum EpisodeCommand {
         /// The episode says which checks were waived.
         #[arg(long, value_name = "CODE")]
         waive: Vec<String>,
+        /// What the episode is run with, kept in it as given, e.g. a
+        /// simulation's `--run scene=kitchen --run seed=42`; repeat for each.
+        #[arg(long, value_name = "NAME=TEXT", value_parser = run_setting)]
+        run: Vec<(String, String)>,
     },
     /// Stop recording, and wait until the episode is finalised.
     Stop,
@@ -105,6 +110,14 @@ pub(crate) fn episode(flags: &SettingFlags, command: &EpisodeCommand) -> ExitCod
     }
 }
 
+/// One `--run NAME=TEXT`.
+fn run_setting(given: &str) -> Result<(String, String), String> {
+    given
+        .split_once('=')
+        .map(|(name, text)| (name.to_owned(), text.to_owned()))
+        .ok_or_else(|| format!("`{given}` isn't NAME=TEXT"))
+}
+
 /// Deletes `episode` into the bin, or puts it back, as `command` says,
 /// asking serve over the job socket in `data_dir`.
 fn bin(
@@ -140,7 +153,12 @@ fn order(
             profile,
             task,
             waive,
+            run,
         } => {
+            let run: BTreeMap<String, String> = run.iter().cloned().collect();
+            if let Some(refused) = kapto_capture::control::run_refused(&run) {
+                return Err(KaptoError::new(ErrorCode::ApiInvalidRequest).detail(refused));
+            }
             let (profile, task) = kapto_server::sessions::resolve(
                 &crate::config::config_folder(flags),
                 profile.as_deref(),
@@ -151,6 +169,7 @@ fn order(
                 profile: profile.map(Box::new),
                 task: task.map(Box::new),
                 waive: waive.clone(),
+                run,
             }
         }
         EpisodeCommand::Delete { episode } | EpisodeCommand::Restore { episode } => {
@@ -227,7 +246,7 @@ fn new_event(
         id,
         source: "cli".to_owned(),
         text: text.map(str::to_owned),
-        attributes: std::collections::BTreeMap::new(),
+        attributes: BTreeMap::new(),
     }
 }
 

@@ -97,6 +97,10 @@ pub enum Request {
         /// which checks were waived.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         waive: Vec<String>,
+        /// What whoever starts it runs it with, e.g. a simulation's scene
+        /// and seed: kept in the episode, names and texts as given.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        run: BTreeMap<String, String>,
     },
     /// Stop recording and finalise the episode.
     Stop,
@@ -953,6 +957,35 @@ fn refused(code: &str, message: &str) -> KaptoError {
 fn unexpected(response: &Response) -> KaptoError {
     KaptoError::new(ErrorCode::CaptureControlUnexpectedAnswer)
         .detail(format!("unexpected answer: {response:?}"))
+}
+
+/// The most names a Start's `run` may give.
+pub const MAX_RUN: usize = 64;
+
+/// Why `run`, given with a Start, can't be kept as given, if it can't.
+#[must_use]
+pub fn run_refused(run: &BTreeMap<String, String>) -> Option<String> {
+    if run.len() > MAX_RUN {
+        return Some(format!(
+            "`run` gives {} names; at most {MAX_RUN} are kept",
+            run.len()
+        ));
+    }
+    run.iter().find_map(|(name, text)| {
+        let fits = (1..=64).contains(&name.len())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+        if !fits {
+            Some(format!(
+                "`run` name `{name}` isn't 1 to 64 letters, digits, `_`, `-` or `.`"
+            ))
+        } else if text.chars().count() > 1024 {
+            Some(format!("`run.{name}` is longer than 1024 characters"))
+        } else {
+            None
+        }
+    })
 }
 
 #[cfg(test)]

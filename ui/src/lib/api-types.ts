@@ -244,6 +244,11 @@ export interface EpisodeDetail {
    * counted them.
    */
   recovered?: EpisodeRecovered | null;
+  /**
+   * What it was run with, as given with Start, e.g. a simulation's
+   * scene and seed; empty if nothing was given.
+   */
+  run?: unknown;
   /** When recording started, in UTC nanoseconds since the Unix epoch. */
   started_utc_ns: number;
   /**
@@ -1286,6 +1291,13 @@ export interface StartRequest {
    * as it is now is kept in the episode.
    */
   profile?: string | null;
+  /**
+   * What the episode is run with, kept in it as given, e.g. a
+   * simulation's `{"scene": "kitchen", "seed": "42"}`: at most 64
+   * names, each 1 to 64 letters, digits, `_`, `-` or `.`, each text up
+   * to 1024 characters.
+   */
+  run?: unknown;
   /**
    * The ID of the task to record it for (`/api/tasks`). A copy of the
    * task as it is now is kept in the episode.

@@ -95,6 +95,11 @@ pub struct Episode {
     /// Absent if pre-flight never ran, as for `kapto record`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preflight: Option<Preflight>,
+    /// What whoever started it ran it with, as given with Start, e.g. a
+    /// simulation's scene, seed and randomised parameters: names and texts.
+    /// Absent if nothing was given.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub run: BTreeMap<String, String>,
 }
 
 /// How an episode was recovered.
@@ -452,6 +457,7 @@ impl Episode {
             task: None,
             recovered: None,
             preflight: None,
+            run: BTreeMap::new(),
         }
     }
 
@@ -481,6 +487,13 @@ impl Episode {
     ) -> Self {
         self.profile = profile;
         self.task = task;
+        self
+    }
+
+    /// The same, run with `run`, as given with Start.
+    #[must_use]
+    pub fn with_run(mut self, run: BTreeMap<String, String>) -> Self {
+        self.run = run;
         self
     }
 

@@ -153,8 +153,28 @@ fn every_example_in_the_api_guide_works_against_a_running_serve() {
     );
     example::record(&api, Duration::from_secs(1)).unwrap();
 
-    // One episode each from curl, Python and Rust; the aborted one is gone.
+    // Two episodes from curl, one of them saying what it was run with, and
+    // one each from Python and Rust; the aborted one is gone.
     let (code, body) = serve.http("GET", "/api/episodes", None);
     assert_eq!(code, 200);
-    assert_eq!(body.matches("\"id\":").count(), 3, "{body}");
+    assert_eq!(body.matches("\"id\":").count(), 4, "{body}");
+    let listed: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let runs: Vec<serde_json::Value> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|episode| {
+            let (_, detail) = serve.http(
+                "GET",
+                &format!("/api/episodes/{}", episode["id"].as_str().unwrap()),
+                None,
+            );
+            serde_json::from_str::<serde_json::Value>(&detail).unwrap()["run"].clone()
+        })
+        .filter(|run| run.as_object().is_some_and(|run| !run.is_empty()))
+        .collect();
+    assert_eq!(
+        runs,
+        [serde_json::json!({"scene": "kitchen", "seed": "42", "light.level": "0.7"})]
+    );
 }

@@ -118,6 +118,13 @@ than it knows treats the file as unreadable rather than guess.
         }
       ]
     },
+    "run": {
+      "description": "What whoever started it ran it with, as given with Start, e.g. a\nsimulation's scene, seed and randomised parameters: names and texts.\nAbsent if nothing was given.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "started_utc_ns": {
       "description": "When its first message was received, its pre-roll's if it has one,\nor when recording began if that was earlier: the receive clock\nmapped to UTC, in nanoseconds since the Unix epoch.",
       "type": "integer",

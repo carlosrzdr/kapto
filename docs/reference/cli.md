@@ -123,6 +123,7 @@ Start recording an episode.
 | `--profile <ID>` | Record it with this session profile from the configuration folder (`kapto profile list`), for the robot package capture records; a copy is kept in the episode |
 | `--task <ID>` | Record it for this task from the configuration folder (`kapto task list`); a copy is kept in the episode |
 | `--waive <CODE>` | Record even though this pre-flight check failed, given by its cause code (e.g. `preflight.stream_silent`); repeat for each. The episode says which checks were waived |
+| `--run <NAME=TEXT>` | What the episode is run with, kept in it as given, e.g. a simulation's `--run scene=kitchen --run seed=42`; repeat for each |
 
 ## `kapto episode stop`
 

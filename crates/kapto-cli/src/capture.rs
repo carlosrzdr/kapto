@@ -226,12 +226,14 @@ fn serve(
                 duration_s,
                 profile,
                 task,
+                run,
                 ..
             } = pending.request.clone()
             else {
                 continue;
             };
             station.session = (profile.map(|chosen| chosen.profile), task.map(|task| *task));
+            station.run = run;
             station.preflight = cleared;
             let duration = duration_s.map(|seconds| Duration::from_secs(u64::from(seconds)));
             let timeout = deployment.control_timeout.value;

@@ -52,6 +52,10 @@ pub struct EpisodeDetail {
     /// The task it was recorded for, as it was then; `null` if none was
     /// chosen.
     pub task: Option<EpisodeTask>,
+    /// What it was run with, as given with Start, e.g. a simulation's
+    /// scene and seed; empty if nothing was given.
+    #[serde(default)]
+    pub run: std::collections::BTreeMap<String, String>,
     /// Each stream's counts.
     pub streams: Vec<EpisodeStream>,
     /// The files in its folder, as its manifest lists them.
@@ -358,6 +362,7 @@ fn detail(
             objects: task.objects,
             subtasks: task.subtasks,
         }),
+        run: episode.run,
         streams: episode
             .streams
             .into_iter()

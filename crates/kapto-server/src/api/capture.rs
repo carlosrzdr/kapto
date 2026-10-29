@@ -3,6 +3,7 @@
 //! Asking the capture process: running pre-flight, starting, stopping and
 //! aborting episodes, and sending events.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::Json;
@@ -43,6 +44,12 @@ pub struct StartRequest {
     /// which checks were waived.
     #[serde(default)]
     pub waive: Vec<String>,
+    /// What the episode is run with, kept in it as given, e.g. a
+    /// simulation's `{"scene": "kitchen", "seed": "42"}`: at most 64
+    /// names, each 1 to 64 letters, digits, `_`, `-` or `.`, each text up
+    /// to 1024 characters.
+    #[serde(default)]
+    pub run: BTreeMap<String, String>,
 }
 
 /// Stop recording; an empty object.
@@ -120,6 +127,11 @@ pub(super) async fn start(
     request: Result<Json<StartRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Started>), Failure> {
     let Json(request) = request.map_err(|rejection| invalid(&rejection))?;
+    if let Some(refused) = control::run_refused(&request.run) {
+        return Err(Failure::from(
+            KaptoError::new(ErrorCode::ApiInvalidRequest).detail(refused),
+        ));
+    }
     let folder = state.config_folder.clone();
     let (profile, task) = (request.profile.clone(), request.task.clone());
     let (profile, task) = blocking(ErrorCode::ConfigUnreadable, move || {
@@ -131,6 +143,7 @@ pub(super) async fn start(
         profile: profile.map(Box::new),
         task: task.map(Box::new),
         waive: request.waive,
+        run: request.run,
     };
     match ask(&state, request).await? {
         control::Response::Started { episode } => {

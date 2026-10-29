@@ -96,6 +96,8 @@ pub(crate) struct Station {
     /// The session profile and task the next episode is recorded with,
     /// kept in it.
     pub(crate) session: (Option<SessionProfile>, Option<SessionTask>),
+    /// What the next episode is run with, as given with Start.
+    pub(crate) run: BTreeMap<String, String>,
     /// Pre-flight's latest run as the next episode keeps it, if it ran.
     pub(crate) preflight: Option<Preflight>,
     /// How each episode's recording is written (`capture.compression`).
@@ -402,6 +404,7 @@ impl Station {
             package: None,
             carried: Carried::default(),
             session: (None, None),
+            run: BTreeMap::new(),
             preflight: None,
             writer: WriterConfig::default(),
             settings: BTreeMap::new(),
@@ -615,10 +618,11 @@ impl Station {
         (times, buffers, streams, commands): Description,
         table: String,
     ) -> Closing {
-        let (package, session, preflight) = (
+        let (package, session, preflight, run) = (
             self.package.clone(),
             self.session.clone(),
             self.preflight.clone(),
+            self.run.clone(),
         );
         // It may wait behind another episode being closed: its `cap-hash`
         // ends meanwhile, holding no thread or buffer.
@@ -639,6 +643,7 @@ impl Station {
             .with_package(package)
             .with_session(session.0, session.1)
             .with_preflight(preflight)
+            .with_run(run)
         });
         Closing {
             episode,
@@ -672,7 +677,8 @@ impl Station {
             started_utc_ns,
             self.package.clone(),
             self.session.clone(),
-        );
+        )
+        .with_run(self.run.clone());
         let buffers: Vec<_> = self
             .plan
             .inputs

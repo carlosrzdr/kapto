@@ -9,6 +9,7 @@
     reason = "test helpers fail the test loudly when the setup itself breaks"
 )]
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -122,6 +123,7 @@ fn requests_and_answers_are_one_line_of_json_each_as_documented() {
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: BTreeMap::new(),
         }),
         r#"{"command":"start"}"#
     );
@@ -131,8 +133,20 @@ fn requests_and_answers_are_one_line_of_json_each_as_documented() {
             profile: None,
             task: None,
             waive: Vec::new(),
+            run: BTreeMap::new(),
         }),
         r#"{"command":"start","duration_s":30}"#
+    );
+    // What it is run with, as given, only when given.
+    assert_eq!(
+        json(&Request::Start {
+            duration_s: None,
+            profile: None,
+            task: None,
+            waive: Vec::new(),
+            run: BTreeMap::from([("seed".to_owned(), "42".to_owned())]),
+        }),
+        r#"{"command":"start","run":{"seed":"42"}}"#
     );
     assert_eq!(json(&Request::Stop), r#"{"command":"stop"}"#);
     assert_eq!(
@@ -279,6 +293,7 @@ fn a_clients_requests_reach_the_owner_and_its_answers_and_refusals_come_back() {
                     profile: None,
                     task: None,
                     waive: Vec::new(),
+                    run: BTreeMap::new(),
                 })
                 .unwrap_err();
             (status, refused)

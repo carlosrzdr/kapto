@@ -474,6 +474,10 @@ fn example_start() -> kapto_store::records::EpisodeStart {
             objects: vec!["red cube".into(), "bin".into()],
             subtasks: vec!["reach".into(), "grasp".into()],
         }),
+        run: std::collections::BTreeMap::from([
+            ("scene".to_owned(), "kitchen".to_owned()),
+            ("seed".to_owned(), "42".to_owned()),
+        ]),
     }
 }
 
