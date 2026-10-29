@@ -50,6 +50,22 @@ impl Run {
     }
 }
 
+/// The spec run against `kapto serve` with a robot it can't serve, once
+/// for each of [`UNSERVABLE`], after the demo's two steps.
+const ROBOT_INVALID_SPEC: &str = "robot-invalid.spec.ts";
+
+/// The robots serve can't serve that the page is shown with, by the name
+/// the spec is told (`KAPTO_ROBOT_CASE`): a URDF that isn't valid, and a
+/// sound one, which needs ROS 2 for its joint states, in this build without
+/// it, as the plain image would run it.
+const UNSERVABLE: [(&str, &str); 2] = [
+    (
+        "broken",
+        "<robot name=\"arm\"><link name=\"base\"></robot>\n",
+    ),
+    ("without-ros2", ""),
+];
+
 pub(crate) fn run(root: &Path, what: Run) -> ExitCode {
     run_with(root, what, &[])
 }
@@ -117,7 +133,17 @@ fn against_demo(
     let folder = std::env::temp_dir().join(format!("kapto-e2e-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let config = sample_config(&folder)?;
-    let mut kapto = Kapto::start(&root.join("target/debug/kapto"), &folder, &config)?;
+    // Asked for by name: only that step, against serve.
+    if arguments.first().map(String::as_str) == Some(ROBOT_INVALID_SPEC) {
+        let result = unservable(root, &folder, &config, screenshots);
+        let _ = std::fs::remove_dir_all(&folder);
+        return result;
+    }
+    let port = free_tcp_port()?;
+    let mut kapto = Kapto::start(
+        demo(&root.join("target/debug/kapto"), &folder, &config, port)?,
+        port,
+    )?;
     let [up, without_capture] = what.specs();
     let result = (|| {
         if !arguments.is_empty() {
@@ -128,13 +154,60 @@ fn against_demo(
             return playwright(root, &kapto.url, &spec, &docker_args(screenshots));
         }
         playwright(root, &kapto.url, up, &docker_args(screenshots))?;
-        eprintln!("Killing the capture process (pid {})", kapto.capture);
-        kill("-KILL", kapto.capture)?;
+        let capture = kapto
+            .capture
+            .ok_or("kapto didn't say which process is capture")?;
+        eprintln!("Killing the capture process (pid {capture})");
+        kill("-KILL", capture)?;
         playwright(root, &kapto.url, without_capture, &docker_args(screenshots))
     })();
     kapto.stop();
+    let result = result.and_then(|()| unservable(root, &folder, &config, screenshots));
     let _ = std::fs::remove_dir_all(&folder);
     result
+}
+
+/// Runs [`ROBOT_INVALID_SPEC`] against `kapto serve` given each robot of
+/// [`UNSERVABLE`] in turn, which it runs without.
+fn unservable(
+    root: &Path,
+    folder: &Path,
+    config: &Path,
+    screenshots: Option<&Path>,
+) -> Result<(), String> {
+    for (case, urdf) in UNSERVABLE {
+        let data = folder.join(case);
+        let file = data.join("robot.urdf");
+        let contents = if urdf.is_empty() {
+            std::fs::read_to_string(root.join("packages/arm7/urdf/arm7.urdf"))
+                .map_err(|error| format!("can't read the sample's URDF: {error}"))?
+        } else {
+            urdf.to_owned()
+        };
+        std::fs::create_dir_all(&data)
+            .and_then(|()| std::fs::write(&file, contents))
+            .map_err(|error| format!("can't write {}: {error}", file.display()))?;
+        eprintln!("Serving a robot that can't be served ({case})");
+        let port = free_tcp_port()?;
+        let mut serve = Command::new(root.join("target/debug/kapto"));
+        serve
+            .arg("serve")
+            .arg("--urdf")
+            .arg(&file)
+            .args(["--port", &port.to_string()])
+            .args(["--viewer-stream-port", &free_tcp_port()?.to_string()])
+            .arg("--data-dir")
+            .arg(&data)
+            .arg("--config")
+            .arg(config);
+        let mut kapto = Kapto::start(serve, port)?;
+        let mut args = docker_args(screenshots);
+        args.extend(["-e".to_owned(), format!("KAPTO_ROBOT_CASE={case}")]);
+        let result = playwright(root, &kapto.url, ROBOT_INVALID_SPEC, &args);
+        kapto.stop();
+        result?;
+    }
+    Ok(())
 }
 
 /// A configuration folder of the flows' own, so they never read the
@@ -177,37 +250,45 @@ fn sample_config(folder: &Path) -> Result<PathBuf, String> {
     Ok(config.join("kapto.toml"))
 }
 
-/// `kapto demo` running for the flows.
+/// `kapto demo` on `port`, its data in `folder`, configured by `config`.
+fn demo(binary: &Path, folder: &Path, config: &Path, port: u16) -> Result<Command, String> {
+    let mut demo = Command::new(binary);
+    demo.arg("demo")
+        .args([
+            "--rate",
+            "200",
+            "--robot-port",
+            &free_udp_port()?.to_string(),
+        ])
+        .args(["--port", &port.to_string()])
+        .args(["--viewer-stream-port", &free_tcp_port()?.to_string()])
+        .arg("--data-dir")
+        .arg(folder)
+        .arg("--config")
+        .arg(config)
+        // Once killed, capture stays down for the second step.
+        .args([
+            "--supervisor-restart-delay",
+            "3600",
+            "--supervisor-restart-max-delay",
+            "3600",
+        ]);
+    Ok(demo)
+}
+
+/// Kapto running for the flows: the demo, or serve with a robot it can't
+/// serve, which starts no capture process.
 struct Kapto {
     child: Child,
     url: String,
-    capture: u32,
+    /// The capture process, if Kapto started one.
+    capture: Option<u32>,
 }
 
 impl Kapto {
-    fn start(binary: &Path, folder: &Path, config: &Path) -> Result<Self, String> {
-        let port = free_tcp_port()?;
-        let mut child = Command::new(binary)
-            .arg("demo")
-            .args([
-                "--rate",
-                "200",
-                "--robot-port",
-                &free_udp_port()?.to_string(),
-            ])
-            .args(["--port", &port.to_string()])
-            .args(["--viewer-stream-port", &free_tcp_port()?.to_string()])
-            .arg("--data-dir")
-            .arg(folder)
-            .arg("--config")
-            .arg(config)
-            // Once killed, capture stays down for the second step.
-            .args([
-                "--supervisor-restart-delay",
-                "3600",
-                "--supervisor-restart-max-delay",
-                "3600",
-            ])
+    /// Runs `command`, which serves on `port`, until it says it runs.
+    fn start(mut command: Command, port: u16) -> Result<Self, String> {
+        let mut child = command
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -218,7 +299,7 @@ impl Kapto {
         let mut kapto = Self {
             child,
             url: format!("http://localhost:{port}"),
-            capture: 0,
+            capture: None,
         };
         let stderr = stderr.ok_or("kapto's output is missing")?;
         let (lines, received) = mpsc::channel();
@@ -229,7 +310,6 @@ impl Kapto {
                 let _ = lines.send(line);
             }
         });
-        let mut capture = None;
         loop {
             // Ended before it said it runs: why is in its output above.
             if let Ok(Some(status)) = kapto.child.try_wait() {
@@ -247,13 +327,12 @@ impl Kapto {
                 .strip_prefix("[serve] started capture (pid ")
                 .and_then(|rest| rest.strip_suffix(')'))
             {
-                capture = pid.parse().ok();
+                kapto.capture = pid.parse().ok();
             }
             if line.starts_with("Kapto is running: ") {
                 break;
             }
         }
-        kapto.capture = capture.ok_or("kapto didn't say which process is capture")?;
         Ok(kapto)
     }
 

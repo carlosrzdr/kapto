@@ -681,7 +681,6 @@ V4L2 (M15-01) move here rather than waiting for Phase B.
 
 | PR | Delivers | Tests | You check |
 |---|---|---|---|
-| M8-01c `feat(ui): the robot's report when it can't be served` | The web UI, when `/api/robot` has `errors` (serve running without the robot, `capture.robot_invalid` from the status and every order to capture): the report in place of the live view, each problem with its cause code and remedy, Record disabled saying why, no status failure shown as Kapto unreachable (ADD-12) | Playwright: serve with a broken URDF shows the report and the plain image's URDF-only robot its remedy; screenshots | What someone sees when their robot doesn't load |
 | M8-02 `feat(cli): package preview` | The preview's CLI equivalent; lint gate usage (ADD-15). `kapto package import` and `kapto package lint` exist | CLI snapshots; exit codes | Using `kapto package lint` as a CI gate in a robot-packages repo |
 | M8-05 `test(e2e): third-party urdf over udp` | `docker run -v ./robot:/robot -e KAPTO_URDF=…` with a third-party URDF and loadgen mapped to it | E2E | Exit: MVP demo both ways |
 

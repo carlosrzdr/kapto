@@ -102,6 +102,7 @@ export type Kind = keyof typeof RANK;
  */
 export const UNREACHABLE: Record<string, string> = {
   "capture.control_unreachable": "Capture not reachable",
+  "capture.robot_invalid": "Robot can't be served",
   "ui.server_unreachable": "Kapto not reachable",
   "ui.server_slow": "Kapto not answering",
   "ui.unexpected_response": "Status not readable",

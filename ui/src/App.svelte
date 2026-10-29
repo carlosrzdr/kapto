@@ -67,6 +67,7 @@
   import { ratesOver, type Reading, withReading } from "./lib/stream-rates";
   import ProcessTable from "./lib/ProcessTable.svelte";
   import RecordButton from "./lib/RecordButton.svelte";
+  import RobotReport from "./lib/RobotReport.svelte";
   import ReplayBar from "./lib/ReplayBar.svelte";
   import RobotPanel from "./lib/RobotPanel.svelte";
   import SessionPicker from "./lib/SessionPicker.svelte";
@@ -239,6 +240,8 @@
   let storage = $state<Storage | null>(null);
   /** What serve was started with; it doesn't change while the page is open. */
   let robot = $state<RobotOverview | null>(null);
+  /** Why serve runs without the robot, if it does: the page shows the report. */
+  const robotErrors = $derived(robot?.errors ?? []);
   /** The settings serve started with; they don't change while it runs. */
   let settings = $state<SettingsOverview | null>(null);
   let uploads = $state<UploadsOverview | null>(null);
@@ -826,11 +829,13 @@
     <RecordButton
       {recording}
       {busy}
-      held={status === null
-        ? "Kapto can't reach the capture process, so nothing can be recorded"
-        : preflightRunning
-          ? "Pre-flight is running; recording can start once it ends"
-          : null}
+      held={robotErrors.length > 0
+        ? "The robot can't be served, so nothing can be recorded: its report says why"
+        : status === null
+          ? "Kapto can't reach the capture process, so nothing can be recorded"
+          : preflightRunning
+            ? "Pre-flight is running; recording can start once it ends"
+            : null}
       onstart={() => act(() => startEpisode(choice))}
       onstop={() => act(stopEpisode)}
     />
@@ -842,7 +847,8 @@
       <button type="button" class="dismiss" onclick={() => (refused = null)}>Dismiss</button>
     </p>
   {/if}
-  {#if problem}
+  <!-- The robot's report says it, with every problem: not said twice. -->
+  {#if problem && robotErrors.length === 0}
     <p class="problem {healthNow.level}" role="alert" title={problem.message}>
       {plain(problem.message)} <span class="remedy">{problem.remedy}</span>
     </p>
@@ -876,6 +882,8 @@
           recordedOnly={(robot?.streams ?? []).filter((each) => !each.decoder).map((each) => each.name)}
           tallies={Object.fromEntries((status?.capture.streams ?? []).map((each) => [each.stream, each.live_view]))}
         />
+      {:else if robotErrors.length > 0}
+        <RobotReport errors={robotErrors} />
       {:else}
         <!-- Where the robot would be: what keeps it away and what to do. -->
         <div class="no-view" role="status">

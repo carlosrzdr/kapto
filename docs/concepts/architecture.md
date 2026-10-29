@@ -753,7 +753,9 @@ Kapto built without ROS 2, two ways of giving it) is printed once, and
 container isn't started again and again. `/api/robot` lists the problems as
 `errors`; `/api/status` and every order to capture (Start, Stop, pre-flight,
 events) answer `capture.robot_invalid` until the robot is fixed and `serve`
-restarted.
+restarted. The web UI shows the robot's report in place of the live view,
+each problem with its remedy and cause code, and holds Record, saying why
+(`RobotReport.svelte`).
 
 `kapto serve` runs Kapto as its processes, all from the same binary: it
 starts `kapto capture`, `kapto viz-bridge` and `kapto worker` as children
