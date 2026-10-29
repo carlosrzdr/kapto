@@ -536,6 +536,21 @@ fn converse(connection: UnixStream, queue: &Queue, stop: &AtomicBool) -> io::Res
     Ok(())
 }
 
+/// Records `episode` as deleted, with `summary`: emptied from the bin if
+/// it is in it, else let go by retention.
+fn deleting(queue: &Queue, episode: &str, summary: String) -> Result<(), KaptoError> {
+    let store = &queue.store;
+    let retention = queue.retention.as_ref().map(|(retention, _)| retention);
+    if in_bin(store, episode)? {
+        let reason = retention.and_then(retention::reason);
+        return episode_bin::record_emptied(store, episode, summary, reason);
+    }
+    match retention {
+        Some(retention) => retention::record(store, retention, episode, summary),
+        None => retention::record(store, &Retention::default(), episode, summary),
+    }
+}
+
 fn answer(queue: &Queue, request: JobRequest) -> JobResponse {
     let store = &queue.store;
     let answered = match request {
@@ -557,17 +572,7 @@ fn answer(queue: &Queue, request: JobRequest) -> JobResponse {
         JobRequest::PutInBin { episode } => put_in_bin(queue, &episode, true),
         JobRequest::PutBack { episode } => put_in_bin(queue, &episode, false),
         JobRequest::Deleting { episode, summary } => {
-            match (&queue.retention, in_bin(store, &episode)) {
-                (_, Ok(true)) => episode_bin::record_emptied(store, &episode, summary),
-                (_, Err(error)) => Err(error),
-                (Some((retention, _)), Ok(false)) => {
-                    retention::record(store, retention, &episode, summary)
-                }
-                (None, Ok(false)) => {
-                    retention::record(store, &Retention::default(), &episode, summary)
-                }
-            }
-            .map(|()| JobResponse::Saved)
+            deleting(queue, &episode, summary).map(|()| JobResponse::Saved)
         }
         JobRequest::UploadStart {
             episode,

@@ -1414,6 +1414,16 @@ mod tests {
                 .emptying,
             Some(DeletionReason::BinKeepDays)
         );
+        // The bin emptied by hand while that deletion is under way: the
+        // first reason stands, as the deletion under way is its.
+        writer
+            .enqueue_emptying(NEWER, DeletionReason::ByHand)
+            .unwrap();
+        let emptying = writer.reader().unwrap().binned(NEWER).unwrap();
+        assert_eq!(
+            emptying.and_then(|binned| binned.emptying),
+            Some(DeletionReason::BinKeepDays)
+        );
     }
 
     #[test]

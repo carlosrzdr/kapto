@@ -88,6 +88,17 @@ pub fn queue_deletions(
     Ok(())
 }
 
+/// Why `retention` deletes an episode here, as its deletion is recorded;
+/// `None` if it deletes none.
+#[must_use]
+pub fn reason(retention: &Retention) -> Option<DeletionReason> {
+    match retention.delete_local {
+        DeleteLocal::Never => None,
+        DeleteLocal::AfterUpload => Some(DeletionReason::AfterUpload),
+        DeleteLocal::WhenDiskLow => Some(DeletionReason::DiskLow),
+    }
+}
+
 /// Whether `episode`, whose deletion is job `job`, may be deleted now: still
 /// verified on enough destinations, not deleted already, and no other job
 /// of it queued or being done, e.g. an upload to another destination or its
@@ -133,12 +144,8 @@ pub fn record(
             .detail(detail)
             .context("episode", episode.to_owned())
     };
-    let reason = match retention.delete_local {
-        DeleteLocal::Never => {
-            return Err(refused("`upload.delete_local` is `never`".to_owned()));
-        }
-        DeleteLocal::AfterUpload => DeletionReason::AfterUpload,
-        DeleteLocal::WhenDiskLow => DeletionReason::DiskLow,
+    let Some(reason) = reason(retention) else {
+        return Err(refused("`upload.delete_local` is `never`".to_owned()));
     };
     let copies = copies(store, episode)?;
     if copies.len() < enough(retention) {

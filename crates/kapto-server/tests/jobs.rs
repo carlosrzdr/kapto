@@ -702,6 +702,28 @@ fn a_deletion_is_not_handed_out_while_another_job_of_the_episode_is_waiting() {
     assert_eq!(store.reader().unwrap().deletion(FIRST).unwrap(), None);
 }
 
+#[test]
+fn an_episode_put_in_the_bin_as_retention_deletes_it_is_recorded_with_retention_s_reason() {
+    let (store, _server, mut worker) = retaining(
+        "retention-then-bin",
+        deletes(DeleteLocal::AfterUpload, 1, false),
+        &[FIRST],
+    );
+    let job = worker.ask(NEXT_DELETE)["job"].clone();
+    assert_eq!(job["episode"], FIRST, "{job}");
+    // Deleted by hand while retention's deletion is under way: nobody
+    // emptied the bin.
+    binned(&store, FIRST, 0);
+    let deleting = json!({"request": "deleting", "episode": FIRST, "summary": "{}"});
+    assert_eq!(worker.ask(&deleting.to_string())["response"], "saved");
+    let reader = store.reader().unwrap();
+    assert_eq!(
+        reader.deletion(FIRST).unwrap().unwrap().reason,
+        DeletionReason::AfterUpload
+    );
+    assert_eq!(reader.binned(FIRST).unwrap(), None);
+}
+
 /// Serve with no upload destination, emptying the bin as `free_below_bytes`
 /// says the disk is low, and FIRST and SECOND indexed, in `data`.
 fn binning(test: &str, free_below_bytes: u64) -> (Writer, JobServer, Worker) {

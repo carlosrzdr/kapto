@@ -192,24 +192,30 @@ pub fn may_empty(store: &Writer, episode: &str, job: JobId) -> Result<bool, Kapt
         .any(|other| other.id != job && other.state == JobState::Running))
 }
 
-/// Records `episode`, emptied from the bin, as deleted here by hand and
-/// emptied for the reason noted as its deletion was queued, with
-/// `summary`, its `episode.json`, and the copies of it uploaded, if any;
-/// then it is no longer in the bin, and the jobs it had waiting end.
+/// Records `episode`, emptied from the bin, as deleted for the reason
+/// noted as its deletion was queued, with `summary`, its `episode.json`,
+/// and the copies of it uploaded, if any; then it is no longer in the bin,
+/// and the jobs it had waiting end. With no reason noted, retention queued
+/// its deletion before it was put in the bin, so it is recorded with
+/// `retention`'s reason, if it deletes any.
 ///
 /// # Errors
 ///
 /// `store.query_failed` if reading or writing failed.
-pub fn record_emptied(store: &Writer, episode: &str, summary: String) -> Result<(), KaptoError> {
+pub fn record_emptied(
+    store: &Writer,
+    episode: &str,
+    summary: String,
+    retention: Option<DeletionReason>,
+) -> Result<(), KaptoError> {
     store.record_deletion(Deletion {
         episode: episode.to_owned(),
         deleted_utc_ns: 0,
-        // Every emptying notes its reason; by hand if none was, as its
-        // deletion can only have been asked for.
         reason: store
             .reader()?
             .binned(episode)?
             .and_then(|binned| binned.emptying)
+            .or(retention)
             .unwrap_or(DeletionReason::ByHand),
         deleted_by: "worker".to_owned(),
         copies: retention::copies(store, episode)?,
