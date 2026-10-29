@@ -208,11 +208,45 @@ struct Watched {
 struct Sample {
     at_s: f64,
     browser_mib: f64,
+    /// The browser's memory by kind of process; none in a report from
+    /// before the spec kept it.
+    #[serde(default)]
+    memory: Option<Memory>,
     fps: f64,
     /// Share of the time the main thread ran tasks.
     busy: f64,
     /// Whether the profiler ran meanwhile, slowing the page.
     profiled: bool,
+}
+
+/// The browser's memory in one sample, as `ui/e2e/browser-memory.ts` takes it.
+#[derive(Clone, Deserialize)]
+struct Memory {
+    /// By kind of process: `browser`, `renderer`, `gpu-process`, a utility's.
+    kinds: BTreeMap<String, ProcessMemory>,
+    /// What the graphics driver holds for the browser, where it says.
+    gpu_driver_mib: Option<f64>,
+}
+
+/// A kind of browser process's resident memory, in MiB, by what holds it.
+#[derive(Clone, Deserialize)]
+struct ProcessMemory {
+    #[serde(rename = "anon_mib")]
+    anon: f64,
+    #[serde(rename = "file_mib")]
+    file: f64,
+    #[serde(rename = "shmem_mib")]
+    shmem: f64,
+}
+
+/// The ways a process holds memory, as the report names them.
+const HELD_AS: [&str; 3] = ["its own", "shared", "files"];
+
+impl ProcessMemory {
+    /// What it holds each of `HELD_AS` ways.
+    fn held(&self) -> [f64; 3] {
+        [self.anon, self.shmem, self.file]
+    }
 }
 
 /// The file in a page profile's folder `profile report` reads.
@@ -420,6 +454,7 @@ fn markdown(
             if check.within { "yes" } else { "**no**" }
         );
     }
+    text.push_str(&memory_by_process(&watched.samples));
     text.push_str(&profile.markdown(args.profile_seconds));
     (text, checks)
 }
@@ -428,16 +463,78 @@ fn markdown(
 /// each minute's samples averaged; the first is left out while the page
 /// warms up.
 fn memory_growth(samples: &[Sample]) -> f64 {
+    let (second, last) = second_and_last_minutes(samples, |sample| Some(sample.browser_mib));
+    last - second
+}
+
+/// The mean of what `measure` takes from the samples of the second minute
+/// and of the last; samples it takes nothing from are left out.
+fn second_and_last_minutes(
+    samples: &[Sample],
+    measure: impl Fn(&Sample) -> Option<f64>,
+) -> (f64, f64) {
     let end = samples.iter().map(|sample| sample.at_s).fold(0.0, f64::max);
     let mean = |from: f64, to: f64| {
         let within: Vec<f64> = samples
             .iter()
             .filter(|sample| sample.at_s > from && sample.at_s <= to)
-            .map(|sample| sample.browser_mib)
+            .filter_map(&measure)
             .collect();
         within.iter().sum::<f64>() / within.len().max(1) as f64
     };
-    mean(end - 60.0, end) - mean(60.0, 120.0)
+    (mean(60.0, 120.0), mean(end - 60.0, end))
+}
+
+/// Which of the browser's processes holds the memory it grows by, and how:
+/// each kind's own memory, files mapped in and memory shared with other
+/// processes, and the graphics driver's, the second minute against the
+/// last; empty for samples without the breakdown.
+fn memory_by_process(samples: &[Sample]) -> String {
+    let kinds: std::collections::BTreeSet<&String> = samples
+        .iter()
+        .filter_map(|sample| sample.memory.as_ref())
+        .flat_map(|memory| memory.kinds.keys())
+        .collect();
+    if kinds.is_empty() {
+        return String::new();
+    }
+    let mut text = "\n## The browser's memory by process\n\n\
+                    Each minute's samples averaged; the second minute against the last.\n\n\
+                    | Process | Held as | Second minute | Last minute | Change |\n|---|---|---:|---:|---:|\n"
+        .to_owned();
+    let mut row = |process: &str, held: &str, (second, last): (f64, f64)| {
+        if second.max(last) >= 1.0 {
+            let _ = writeln!(
+                text,
+                "| {process} | {held} | {second:.0} MiB | {last:.0} MiB | {:+.0} MiB |",
+                last - second
+            );
+        }
+    };
+    for kind in kinds {
+        for (index, held) in HELD_AS.iter().enumerate() {
+            row(
+                kind,
+                held,
+                second_and_last_minutes(samples, |sample| {
+                    Some(
+                        sample
+                            .memory
+                            .as_ref()?
+                            .kinds
+                            .get(kind)
+                            .map_or(0.0, |memory| memory.held()[index]),
+                    )
+                }),
+            );
+        }
+    }
+    row(
+        "graphics driver",
+        "for the browser",
+        second_and_last_minutes(samples, |sample| sample.memory.as_ref()?.gpu_driver_mib),
+    );
+    text
 }
 
 /// A CPU profile of the main thread, as Chrome's `DevTools` protocol gives it.
@@ -536,6 +633,7 @@ mod tests {
         Sample {
             at_s,
             browser_mib,
+            memory: None,
             fps,
             busy: 0.3,
             profiled,
@@ -688,6 +786,62 @@ mod tests {
         assert_eq!(package.streams(), streams);
         assert_eq!(package.own_layout().unwrap(), Some(layout));
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn the_memory_is_shown_by_process_the_second_minute_against_the_last() {
+        // Five minutes: from the first minute on, the renderer's shared
+        // memory grows by 40 MiB and the graphics driver's by 10, the rest
+        // stays; the second and last minutes' means are three quarters of
+        // that apart.
+        let samples: Vec<Sample> = (1..=30)
+            .map(|step| {
+                let at_s = f64::from(step) * 10.0;
+                let grown = (at_s - 60.0).max(0.0) / 240.0;
+                let memory: Memory = serde_json::from_value(serde_json::json!({
+                    "kinds": {
+                        "renderer": {"processes": 1, "anon_mib": 200.0, "file_mib": 90.0,
+                                     "shmem_mib": 20.0 + 40.0 * grown},
+                        "gpu-process": {"processes": 1, "anon_mib": 100.0, "file_mib": 50.0,
+                                        "shmem_mib": 0.2},
+                    },
+                    "gpu_driver_mib": 30.0 + 10.0 * grown,
+                }))
+                .unwrap();
+                Sample {
+                    memory: Some(memory),
+                    ..sample(at_s, 500.0, 60.0, false)
+                }
+            })
+            .collect();
+        let table = memory_by_process(&samples);
+        let row = |process: &str, held: &str| {
+            table
+                .lines()
+                .find(|line| line.starts_with(&format!("| {process} | {held} |")))
+                .map(str::to_owned)
+        };
+        assert!(
+            row("renderer", "shared").unwrap().ends_with("| +30 MiB |"),
+            "{table}"
+        );
+        assert!(
+            row("renderer", "its own").unwrap().ends_with("| +0 MiB |"),
+            "{table}"
+        );
+        assert!(
+            row("graphics driver", "for the browser")
+                .unwrap()
+                .ends_with("| +8 MiB |"),
+            "{table}"
+        );
+        // Under a MiB all along: left out.
+        assert_eq!(row("gpu-process", "shared"), None, "{table}");
+        // A report from before the breakdown has no table.
+        let without: Vec<Sample> = (1..=30)
+            .map(|step| sample(f64::from(step) * 10.0, 500.0, 60.0, false))
+            .collect();
+        assert_eq!(memory_by_process(&without), "");
     }
 
     #[test]

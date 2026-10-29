@@ -1,6 +1,8 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
+
+import { browserMemory } from "./browser-memory";
 
 // The live view watched for a long time at full load, for
 // `cargo xtask bench browser`, which starts Kapto, says how long to watch in
@@ -14,22 +16,6 @@ const SAMPLE_EVERY_MS = 10_000;
 // The browser draws with the machine's graphics card, given to the
 // container, rather than on the CPU.
 test.use({ launchOptions: { args: ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] } });
-
-/** The resident memory of every browser process in this container, in MiB. */
-const browserMemoryMib = () => {
-  let kib = 0;
-  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
-    try {
-      const status = readFileSync(`/proc/${pid}/status`, "utf8");
-      if (/^Name:\s+(chrome|chromium|headless_shell)/m.test(status)) {
-        kib += Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1] ?? 0);
-      }
-    } catch {
-      // A process that ended meanwhile.
-    }
-  }
-  return kib / 1024;
-};
 
 test("the live view at full load, watched for a long time", async ({ page }) => {
   test.setTimeout((watchSeconds + 120) * 1000);
@@ -89,7 +75,7 @@ test("the live view at full load, watched for a long time", async ({ page }) => 
     samples.push({
       at_s: (Date.now() - started) / 1000,
       js_heap_mib: heap / 1024 / 1024,
-      browser_mib: browserMemoryMib(),
+      browser_mib: browserMemory().total_mib,
       frames: Number(await live.getAttribute("data-frames")),
     });
   }

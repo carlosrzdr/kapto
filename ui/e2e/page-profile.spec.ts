@@ -1,14 +1,17 @@
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
+
+import { type BrowserMemory, browserMemory } from "./browser-memory";
 
 // The live view watched under a scenario's load, for
 // `cargo xtask profile page`, which starts Kapto, says how long to watch in
 // KAPTO_WATCH_SECONDS and how long to profile the page's main thread in
 // KAPTO_PROFILE_SECONDS, and reads what this writes into KAPTO_RESULTS:
-// pictures drawn a second, each frame's delay, memory over time, the main
-// thread's busy time, and its CPU profile. It measures, not checks: the
-// command compares the numbers with perf-budget.toml.
+// pictures drawn a second, each frame's delay, memory over time by kind of
+// browser process, the main thread's busy time, and its CPU profile. It
+// measures, not checks: the command compares the numbers with
+// perf-budget.toml.
 
 const watchSeconds = Number(process.env.KAPTO_WATCH_SECONDS ?? "60");
 const profileSeconds = Number(process.env.KAPTO_PROFILE_SECONDS ?? "20");
@@ -21,22 +24,6 @@ test.use({
   launchOptions: { args: ["--use-angle=gl-egl", "--ignore-gpu-blocklist"] },
   viewport: { width: 1600, height: 1000 },
 });
-
-/** The resident memory of every browser process in this container, in MiB. */
-const browserMemoryMib = () => {
-  let kib = 0;
-  for (const pid of readdirSync("/proc").filter((name) => /^\d+$/.test(name))) {
-    try {
-      const status = readFileSync(`/proc/${pid}/status`, "utf8");
-      if (/^Name:\s+(chrome|chromium|headless_shell)/m.test(status)) {
-        kib += Number(/^VmRSS:\s+(\d+)/m.exec(status)?.[1] ?? 0);
-      }
-    } catch {
-      // A process that ended meanwhile.
-    }
-  }
-  return kib / 1024;
-};
 
 type Window = { kaptoDrawDelays: number[]; kaptoPictures: () => number };
 
@@ -96,6 +83,8 @@ test("the live view under a scenario's load, profiled", async ({ page }) => {
     at_s: number;
     js_heap_mib: number;
     browser_mib: number;
+    /** The browser's memory by kind of process, to tell which grows. */
+    memory: BrowserMemory;
     fps: number;
     busy: number;
     profiled: boolean;
@@ -121,10 +110,12 @@ test("the live view under a scenario's load, profiled", async ({ page }) => {
     delays.push(...(await page.evaluate(() => (window as unknown as Window).kaptoDrawDelays.splice(0))));
     const now = { at: Date.now(), pictures: await pictures(), task: await metric("TaskDuration") };
     const seconds = (now.at - last.at) / 1000;
+    const memory = browserMemory();
     samples.push({
       at_s: (now.at - started) / 1000,
       js_heap_mib: (await metric("JSHeapUsedSize")) / 1024 / 1024,
-      browser_mib: browserMemoryMib(),
+      browser_mib: memory.total_mib,
+      memory,
       fps: (now.pictures - last.pictures) / seconds,
       busy: (now.task - last.task) / seconds,
       profiled: profiling,
