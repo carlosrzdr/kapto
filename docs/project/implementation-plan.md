@@ -681,7 +681,7 @@ V4L2 (M15-01) move here rather than waiting for Phase B.
 
 | PR | Delivers | Tests | You check |
 |---|---|---|---|
-| M8-05 `test(e2e): third-party urdf over udp` | `docker run -v ./robot:/robot -e KAPTO_URDF=…` with a third-party URDF and loadgen mapped to it | E2E | Exit: MVP demo both ways |
+| M8-05 `test(xtask): a third-party robot in the image` | The flow `crates/kapto-cli/tests/third_party_robot.rs` runs on the host (a vendor's URDF imported, its UDP stream declared and its joints mapped, linted, served, moved and recorded), in the plain image instead: `docker run` with the package mounted read-only and `KAPTO_ROBOT`, the synthetic robot sending from the host, as `cargo xtask storage` runs its servers | The episode recorded in the data volume, the mount untouched | Exit: MVP demo both ways |
 
 The demo is `kapto demo`: `kapto serve` with the synthetic robot inside it, one command with Cargo or `docker run`. Compose holds what runs beside Kapto: storage for uploads, UI development, ROS 2.
 
