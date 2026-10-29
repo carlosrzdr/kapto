@@ -16,6 +16,7 @@ mod golden;
 mod links;
 mod npm_licences;
 mod reference;
+mod robot_image;
 mod ros2;
 mod storage;
 mod typescript;
@@ -87,6 +88,10 @@ enum Command {
     /// Test uploads to S3-compatible storage against a RustFS server
     /// started for them (Docker).
     Storage,
+    /// Bring a robot Kapto has never seen to the plain image: a vendor's
+    /// URDF imported, mapped, linted and served by the image, moved over
+    /// UDP and recorded, its package mounted read-only (Docker).
+    RobotImage,
     /// Start the demo as a new user does, `docker compose --profile demo
     /// up`, and check it end to end: the arm moving in a browser, an
     /// episode recorded and found uploaded in RustFS.
@@ -204,6 +209,7 @@ fn main() -> ExitCode {
         Command::Gen { check } => reference::run(&repo_root(), check),
         Command::Ros2 => ros2::run(&repo_root()),
         Command::Storage => storage::run(&repo_root()),
+        Command::RobotImage => robot_image::run(&repo_root()),
         Command::Golden(GoldenCommand::Fk) => golden::fk(&repo_root()),
         Command::Golden(GoldenCommand::Cdr) => golden::cdr(&repo_root()),
         Command::Golden(GoldenCommand::Protobuf) => golden::protobuf(&repo_root()),
