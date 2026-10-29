@@ -4,6 +4,7 @@
 //! each publisher's count of its messages can be followed on its own, and
 //! each one's newest messages kept for later episodes.
 
+use kapto_capture::Publication;
 use kapto_capture::loss::PUBLISHERS;
 
 /// A topic's publishers, by the ID the middleware gives each, in the place
@@ -19,6 +20,26 @@ pub(super) struct Publishers {
 }
 
 impl Publishers {
+    /// The place of the publisher with `id`, with its count of the message,
+    /// `number`, if the middleware keeps one (one without gives 0 or the
+    /// largest number), and whether it took another's place, every place
+    /// being taken. Said whether counted or not: the place's kept messages
+    /// are the new publisher's from now on, so the one replaced has lost
+    /// them.
+    pub(super) fn place(&mut self, id: &[u8; 16], number: u64) -> (Option<Publication>, bool) {
+        let counted = number != 0 && number != u64::MAX;
+        match self.index(id) {
+            Some((publisher, replaced)) => (
+                Some(Publication {
+                    publisher,
+                    number: if counted { number } else { 0 },
+                }),
+                replaced,
+            ),
+            None => (None, false),
+        }
+    }
+
     /// The publisher with `id`'s place, and whether it took another's, a new
     /// one taking the next free, or
     /// once [`PUBLISHERS`] are known, the place of the one heard from least
@@ -72,6 +93,32 @@ mod tests {
             publishers.index(&id(3)),
             Some((1, false)),
             "the others keep theirs"
+        );
+    }
+
+    #[test]
+    fn a_publisher_is_placed_with_or_without_its_count_and_a_ninth_is_said_either_way() {
+        let mut publishers = Publishers::default();
+        let id = |byte: u8| [byte; 16];
+        // No count kept (Cyclone DDS): told apart all the same.
+        assert_eq!(
+            publishers.place(&id(1), 0),
+            (
+                Some(Publication {
+                    publisher: 0,
+                    number: 0
+                }),
+                false
+            )
+        );
+        assert_eq!(publishers.place(&id(2), u64::MAX).0.unwrap().publisher, 1);
+        assert_eq!(publishers.place(&id(2), 7).0.unwrap().number, 7);
+        for byte in 3..9 {
+            assert!(!publishers.place(&id(byte), 0).1);
+        }
+        assert!(
+            publishers.place(&id(9), 0).1,
+            "a ninth takes a place, and says so without a count too"
         );
     }
 

@@ -123,8 +123,10 @@ impl OwnEvents {
                 .publishers_replaced
                 .saturating_sub(seen.counts.publishers_replaced);
             if replaced > 0 {
-                // Its loss is still counted, by the new publisher's numbers;
-                // said, as a robot whose nodes keep restarting is worth a look.
+                // Its loss is still counted, by the new publisher's numbers
+                // where the middleware gives them, and a kept stream's
+                // replaced publisher's kept messages are gone; said, as a
+                // robot whose nodes keep restarting is worth a look.
                 let mut event = own("publisher_replaced", now_utc_ns);
                 event.attributes.insert("stream".to_owned(), stream.clone());
                 event

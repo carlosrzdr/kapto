@@ -262,17 +262,10 @@ impl Node {
             "can't take a message",
         )?;
         let published = u64::try_from(self.info.source_timestamp).unwrap_or(0);
-        // A middleware without the publisher's count gives the largest
-        // number (or none, 0) instead: its publisher is still told apart,
-        // to keep each one's messages, but has no count to follow.
-        let number = self.info.publication_sequence_number;
-        let counted = number != 0 && number != u64::MAX;
-        let place = publishers.index(&self.info.publisher_gid.data);
-        let publisher_replaced = counted && place.is_some_and(|(_, replaced)| replaced);
-        let publication = place.map(|(publisher, _)| Publication {
-            publisher,
-            number: if counted { number } else { 0 },
-        });
+        let (publication, publisher_replaced) = publishers.place(
+            &self.info.publisher_gid.data,
+            self.info.publication_sequence_number,
+        );
         if buffer.buffer.is_null() || buffer.buffer_length == 0 {
             return Ok(Some(Taken {
                 message: &[],

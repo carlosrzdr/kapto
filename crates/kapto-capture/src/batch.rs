@@ -14,7 +14,9 @@ pub type StreamIndex = u16;
 /// keeps one.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Publication {
-    /// Which of the stream's publishers, in the order they were first heard.
+    /// Which of the stream's publishers: its place, given in the order they
+    /// were first heard, a new one once every place is taken taking that of
+    /// the one heard from least recently.
     pub publisher: u8,
     /// The publisher's count of this message, from 1; 0 for none.
     pub number: u64,

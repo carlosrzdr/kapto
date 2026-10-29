@@ -9,7 +9,10 @@
 //! recorded and while capture idles between episodes. Each of a stream's
 //! publishers keeps its own, as ROS 2 keeps them for a late subscriber:
 //! several nodes may each publish their fixed transforms on `/tf_static`,
-//! and one's newest never pushes out another's. Their memory is set aside
+//! and one's newest never pushes out another's, for as many publishers as
+//! are told apart: a ninth takes the place, and the kept messages, of the
+//! one heard from least recently, which the transport says. Their memory
+//! is set aside
 //! once, for as many messages per publisher as the stream's subscription
 //! keeps; keeping one is a copy into it, the publisher's oldest giving way
 //! to its newest.
@@ -40,6 +43,9 @@ pub struct Kept {
     by_stream: Box<[Option<usize>]>,
     streams: Vec<Slots>,
     held: KeptHeld,
+    /// How many messages were kept so far: each one's place in that order,
+    /// to give those received in the same batch in the order they came.
+    count: u64,
 }
 
 /// Which streams have a message kept, read from other threads than the
@@ -90,6 +96,8 @@ struct Message {
     len: usize,
     received: RecvTime,
     source_time: Option<u64>,
+    /// Its place among every message kept.
+    order: u64,
 }
 
 /// A message kept, as it was received.
@@ -130,6 +138,7 @@ impl Kept {
                                 len: 0,
                                 received: RecvTime::from_nanos(0),
                                 source_time: None,
+                                order: 0,
                             })
                             .collect(),
                         next: 0,
@@ -143,6 +152,7 @@ impl Kept {
             by_stream,
             streams,
             held,
+            count: 0,
         }
     }
 
@@ -203,6 +213,8 @@ impl Kept {
             message.len = len;
             message.received = batch.recv_time();
             message.source_time = batch.source_time(index);
+            message.order = self.count;
+            self.count += 1;
             ring.next = (ring.next + 1) % ring.messages.len();
             if ring.held == 0
                 && let Some(held) = self.held.0.get(usize::from(stream))
@@ -214,7 +226,8 @@ impl Kept {
     }
 
     /// Every message kept, stream by stream in the order given, each
-    /// stream's oldest first whichever publisher sent it.
+    /// stream's oldest first whichever publisher sent it, and those received
+    /// at once in the order they came.
     pub fn messages(&self) -> impl Iterator<Item = KeptMessage<'_>> {
         self.streams.iter().flat_map(|slots| {
             // How many of each publisher's are given so far: the next one
@@ -227,7 +240,7 @@ impl Kept {
                     .zip(given)
                     .enumerate()
                     .filter_map(|(publisher, (ring, given))| Some((publisher, ring.get(given)?)))
-                    .min_by_key(|(_, message)| message.received)?;
+                    .min_by_key(|(_, message)| (message.received, message.order))?;
                 given[publisher] += 1;
                 Some(KeptMessage {
                     stream: slots.stream,
@@ -325,6 +338,13 @@ mod tests {
         assert_eq!(
             kept(&store),
             [(0, b"camera".to_vec(), 20), (0, b"base2".to_vec(), 30)]
+        );
+        // Received at once, a later publisher's first: given as they came,
+        // not by the publishers' places.
+        store.keep(&from(40, &[(1, b"camera3"), (0, b"base3")]));
+        assert_eq!(
+            kept(&store),
+            [(0, b"camera3".to_vec(), 40), (0, b"base3".to_vec(), 40)]
         );
     }
 
