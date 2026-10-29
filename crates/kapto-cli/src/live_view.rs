@@ -131,7 +131,7 @@ fn run(flags: &SettingFlags, args: &VizBridgeArgs) -> Result<(), Vec<KaptoError>
 }
 
 /// The bridge's settings from `deployment`'s, showing `cameras`.
-fn bridge_settings(
+pub(crate) fn bridge_settings(
     deployment: &kapto_config::DeploymentConfig,
     cameras: Vec<(u16, CameraKind)>,
 ) -> BridgeSettings {

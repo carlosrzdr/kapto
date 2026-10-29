@@ -95,6 +95,7 @@ for how to read an error report.
 | `server.storage_unreadable` | Can't tell how much room the data directory has | The message gives the operating system's reason. Check that paths.data exists and is readable by the user Kapto runs as; it is created when the first episode is recorded. |
 | `server.listen_failed` | Can't listen for API requests | Check that no other program (or other Kapto) uses server.port and that server.bind is an address of this machine. Ports below 1024 need extra permissions. |
 | `server.data_dir_in_use` | Another Kapto serve uses the data directory | One `kapto serve` runs per data directory (paths.data): two would rebuild, requeue and even delete each other's runtime state in kapto.db. Stop the other one (the message names its process where it can), or give this one a data directory of its own. |
+| `server.preview_only` | This is a preview of a package: nothing is received or recorded | Run `kapto serve` with the package to receive and record its robot. |
 | `server.child_failed` | A Kapto process couldn't be started | The message names the process and why. Its own messages above say more; fix what they report, or run that command (`kapto capture`, `kapto viz-bridge`) on its own to see it fail. |
 | `robot.urdf_unreadable` | Can't read the robot description | Check that the file exists and Kapto may read it. In a container, check that its folder is mounted. |
 | `stream.invalid_id` | Invalid stream ID | Use lowercase letters, digits and underscores, starting with a letter, at most 64 characters, e.g. `arm_left_joints`. |

@@ -439,6 +439,7 @@ mod tests {
                 closing: None,
             },
             viewer: Viewer { stream_port: 9877 },
+            preview: None,
         }
     }
 

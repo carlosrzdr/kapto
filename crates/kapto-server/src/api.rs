@@ -160,6 +160,19 @@ pub struct ApiState {
     pub disk_limits: DiskLimits,
     /// Where episodes are uploaded, as the configuration lists them.
     pub destinations: Vec<kapto_config::UploadDestination>,
+    /// What is previewed, when this is `kapto package preview`: no capture
+    /// process runs, and the status says what moves.
+    pub preview: Option<Preview>,
+}
+
+/// A package previewed: its ID, and the joint its sweep moves now, as the
+/// viewer bridge sweeping it says.
+#[derive(Clone, Debug, Default)]
+pub struct Preview {
+    /// The package's ID.
+    pub package: String,
+    /// The joint moving now, if the robot has any.
+    pub moving: Arc<std::sync::RwLock<Option<String>>>,
 }
 
 impl ApiState {
@@ -516,7 +529,8 @@ impl From<KaptoError> for Failure {
             | ErrorCode::UploadDestinationUnusable
             | ErrorCode::UploadCredentialsMissing
             | ErrorCode::ApiEpisodeInBin
-            | ErrorCode::ApiEpisodeNotInBin => StatusCode::CONFLICT,
+            | ErrorCode::ApiEpisodeNotInBin
+            | ErrorCode::ServerPreviewOnly => StatusCode::CONFLICT,
             // The destination answered, or didn't: its trouble, not the
             // request's.
             // Another party answered, but not as expected: capture, or
@@ -561,6 +575,9 @@ fn invalid(rejection: &JsonRejection) -> Failure {
 async fn ask(state: &ApiState, request: Request) -> Result<control::Response, Failure> {
     if let Some(invalid) = state.robot_invalid() {
         return Err(invalid);
+    }
+    if state.preview.is_some() {
+        return Err(Failure::from(KaptoError::new(ErrorCode::ServerPreviewOnly)));
     }
     let socket = state.control_socket.clone();
     let answered = blocking(ErrorCode::CaptureControlUnreachable, move || {

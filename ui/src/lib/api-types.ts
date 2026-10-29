@@ -760,6 +760,14 @@ export interface PreflightRun {
   window_ms: number;
 }
 
+/** A package previewed: the viewer bridge sweeps its joints one by one. */
+export interface PreviewStatus {
+  /** The joint moving now, if the robot has any. */
+  moving?: string | null;
+  /** The package's ID. */
+  package: string;
+}
+
 /** Whether a process runs. */
 export type ProcessState = "starting" | "running" | "restarting" | "stopped";
 
@@ -1327,6 +1335,11 @@ export interface StatisticSummary {
 export interface Status {
   /** The capture process. */
   capture: CaptureStatus;
+  /**
+   * What is previewed, when this is `kapto package preview`: nothing is
+   * received, so the capture status is empty.
+   */
+  preview?: PreviewStatus | null;
   /** Where the live view's stream is. */
   viewer: Viewer;
 }

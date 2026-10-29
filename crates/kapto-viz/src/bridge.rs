@@ -10,7 +10,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ErrorCode, FreshClock, KaptoError, RecvTime};
@@ -25,6 +25,7 @@ use crate::page_pictures::PageShare;
 use crate::picture::CameraKind;
 use crate::plots::Plots;
 use crate::stream::{Frame, FrameStream, Opening, OpeningStream, STREAM_VERSION, StreamStats};
+use crate::sweep::Sweep;
 use crate::tap_reader::{TapReader, TapReaderStats};
 
 /// How often the bridge reads the monotonic and wall clocks together.
@@ -232,6 +233,34 @@ impl Bridge {
             self.update(Some(self.display_interval))?;
         }
         Ok(())
+    }
+
+    /// Moves the robot by `sweep` in place of the tap, as a package is
+    /// previewed, sending the pages its poses at the display's rate until
+    /// `stop` is set. `moving` is told the joint moving each time.
+    pub fn sweep(
+        &mut self,
+        sweep: &mut Sweep,
+        stop: &AtomicBool,
+        mut moving: impl FnMut(Option<&str>),
+    ) {
+        let began = Instant::now();
+        while !stop.load(Ordering::Relaxed) {
+            let clock = self.clock.sample();
+            self.live.set_clock(clock);
+            let now = monotonic_now().as_nanos();
+            let (joint, values) = sweep.at(began.elapsed());
+            moving(joint);
+            self.live.set(values, now);
+            if let Some(received) = self.live.advance() {
+                let utc = |mono: u64| clock.to_utc_ns(RecvTime::from_nanos(mono));
+                let mut frame = Frame::default();
+                frame.poses(self.live.poses());
+                let (frame, record) = frame.finish(utc(received), utc(now));
+                self.stream.send(&frame, record);
+            }
+            std::thread::sleep(self.display_interval);
+        }
     }
 
     /// Takes every sample waiting on the tap: keeps the newest value of

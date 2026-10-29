@@ -58,6 +58,27 @@ pub(crate) enum PackageCommand {
         #[arg(long, value_enum, default_value_t = LintFormat::Text)]
         format: LintFormat,
     },
+    /// Show a robot package in the web UI before its robot sends anything:
+    /// the robot's model with each joint swept in turn through its limits,
+    /// and the package's lint report. Nothing is received or recorded.
+    /// Fails, once stopped, if the package can't be loaded.
+    Preview {
+        /// A package folder, a ROS description folder, or the ID of either
+        /// in the packages folder.
+        package: String,
+    },
+}
+
+/// Previews `package`, as `kapto package preview` does.
+#[cfg(feature = "run")]
+fn preview(flags: &SettingFlags, package: &str) -> ExitCode {
+    crate::preview::preview(flags, package)
+}
+
+/// Without `run`, no command is ever run.
+#[cfg(not(feature = "run"))]
+fn preview(_: &SettingFlags, _: &str) -> ExitCode {
+    ExitCode::FAILURE
 }
 
 /// How `kapto package lint` reports.
@@ -72,6 +93,7 @@ pub(crate) fn package(flags: &SettingFlags, command: &PackageCommand) -> ExitCod
         PackageCommand::List => list(flags),
         PackageCommand::Show { package } => show(flags, package),
         PackageCommand::Lint { package, format } => return lint_package(flags, package, *format),
+        PackageCommand::Preview { package } => return preview(flags, package),
         PackageCommand::Import {
             urdf,
             id,

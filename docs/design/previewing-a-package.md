@@ -41,14 +41,17 @@ lint` does, and the address to open, and runs until Ctrl-C.
 - **The page shows it as a preview.** The status the page polls says it
   is a preview, of which package, and which joint is moving. The header
   names the preview and the joint in place of Record and the session
-  pickers; the panels arranged by the package's layout show the robot,
-  and the plots of its joints show the sweep. Its cameras and other
-  streams are shown waiting, as nothing sends them. The Robot tab lists
+  pickers; the panels arranged by the package's layout show the robot.
+  Its plots, cameras and other streams are shown waiting: they draw the
+  streams' fields, which nothing sends, and the sweep moves the joints
+  directly. Orders meant for capture (Start, Stop, pre-flight) are
+  answered `server.preview_only`. The Robot tab lists
   the lint report's warnings, as it does for a running robot.
 - **A package that can't be loaded** is shown as serve shows one it can't
   serve: the robot's report in place of the live view, and the command
-  exits non-zero once the page has had it, so it can be a check in a
-  script as `kapto package lint` is.
+  fails once stopped. A ROS 2 robot is previewed by a Kapto built without
+  ROS 2 all the same: nothing is received, so a stream it couldn't
+  receive is no reason not to show the robot.
 
 ## Consequences
 

@@ -206,6 +206,14 @@ Check a robot package: its files, the robot description and meshes, the streams 
 | ` <PACKAGE>` | A package folder, or the ID of a package in the packages folder |
 | `--format <FORMAT>` | text for people, json for tools |
 
+## `kapto package preview`
+
+Show a robot package in the web UI before its robot sends anything: the robot's model with each joint swept in turn through its limits, and the package's lint report. Nothing is received or recorded. Fails, once stopped, if the package can't be loaded.
+
+| Option | Description |
+|---|---|
+| ` <PACKAGE>` | A package folder, a ROS description folder, or the ID of either in the packages folder |
+
 ## `kapto profile`
 
 List the session profiles in the configuration folder, or show one.

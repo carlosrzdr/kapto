@@ -9,7 +9,7 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use kapto_core::ErrorCode;
 use kapto_server::Event;
-use kapto_server::api::{ApiState, openapi_json};
+use kapto_server::api::{ApiState, Preview, openapi_json};
 use kapto_server::settings::{Setting, SettingsOverview};
 use kapto_testkit::scratch;
 use serde_json::{Value, json};
@@ -122,6 +122,41 @@ async fn processes_are_listed_even_while_capture_is_down_with_how_it_ended() {
     assert!(body[1]["restart_in_s"].as_f64().unwrap() > 3.0);
     assert_eq!(body[2]["state"], "running");
     assert_eq!(body[2]["pid"], 4243);
+}
+
+#[tokio::test]
+async fn a_preview_says_what_it_previews_and_which_joint_moves_and_refuses_capture_s_orders() {
+    let folder = scratch("preview");
+    let moving = Arc::new(std::sync::RwLock::new(Some("joint_2".to_owned())));
+    let state = ApiState {
+        preview: Some(Preview {
+            package: "arm7".into(),
+            moving: Arc::clone(&moving),
+        }),
+        ..state(&folder)
+    };
+    let (status, body) = call(state.clone(), "GET", "/api/status", None).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        body["preview"],
+        json!({"package": "arm7", "moving": "joint_2"})
+    );
+    assert_eq!(body["capture"]["streams"], json!([]));
+    *moving.write().unwrap() = Some("joint_3".into());
+    let (_, body) = call(state.clone(), "GET", "/api/status", None).await;
+    assert_eq!(
+        body["preview"]["moving"], "joint_3",
+        "as the sweep moves on"
+    );
+    let (status, body) = call(
+        state,
+        "POST",
+        "/api/episodes/start",
+        Some(("application/json", "{}")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body["code"], ErrorCode::ServerPreviewOnly.id());
 }
 
 #[tokio::test]

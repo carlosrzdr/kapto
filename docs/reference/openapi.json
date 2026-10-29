@@ -4008,6 +4008,26 @@
           }
         }
       },
+      "PreviewStatus": {
+        "type": "object",
+        "description": "A package previewed: the viewer bridge sweeps its joints one by one.",
+        "required": [
+          "package"
+        ],
+        "properties": {
+          "moving": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The joint moving now, if the robot has any."
+          },
+          "package": {
+            "type": "string",
+            "description": "The package's ID."
+          }
+        }
+      },
       "ProcessState": {
         "type": "string",
         "description": "Whether a process runs.",
@@ -5387,6 +5407,17 @@
           "capture": {
             "$ref": "#/components/schemas/CaptureStatus",
             "description": "The capture process."
+          },
+          "preview": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PreviewStatus",
+                "description": "What is previewed, when this is `kapto package preview`: nothing is\nreceived, so the capture status is empty."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "viewer": {
             "$ref": "#/components/schemas/Viewer",

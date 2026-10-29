@@ -36,6 +36,19 @@ pub struct Status {
     pub capture: CaptureStatus,
     /// Where the live view's stream is.
     pub viewer: Viewer,
+    /// What is previewed, when this is `kapto package preview`: nothing is
+    /// received, so the capture status is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<PreviewStatus>,
+}
+
+/// A package previewed: the viewer bridge sweeps its joints one by one.
+#[derive(Debug, PartialEq, Serialize, Deserialize, ToSchema)]
+pub struct PreviewStatus {
+    /// The package's ID.
+    pub package: String,
+    /// The joint moving now, if the robot has any.
+    pub moving: Option<String>,
 }
 
 /// What the capture process is doing.
@@ -150,6 +163,26 @@ pub(super) async fn current_status(state: &ApiState) -> Result<Status, Failure> 
     if let Some(invalid) = state.robot_invalid() {
         return Err(invalid);
     }
+    if let Some(preview) = &state.preview {
+        let moving = preview.moving.read().map_or(None, |moving| moving.clone());
+        return Ok(Status {
+            capture: CaptureStatus {
+                episode: None,
+                seconds: 0,
+                streams: Vec::new(),
+                values: Vec::new(),
+                preflight: None,
+                closing: None,
+            },
+            viewer: Viewer {
+                stream_port: state.viewer_stream_port,
+            },
+            preview: Some(PreviewStatus {
+                package: preview.package.clone(),
+                moving,
+            }),
+        });
+    }
     let status = state
         .capture_status
         .latest(&state.control_socket)
@@ -177,6 +210,7 @@ pub(super) async fn current_status(state: &ApiState) -> Result<Status, Failure> 
         viewer: Viewer {
             stream_port: state.viewer_stream_port,
         },
+        preview: None,
     })
 }
 

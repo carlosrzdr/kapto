@@ -95,6 +95,21 @@ pub(crate) struct ServeArgs {
     mesh_path: Vec<PathBuf>,
 }
 
+impl ServeArgs {
+    /// The robot as the package `package` (an ID or a folder), as
+    /// `--package` gives it.
+    pub(crate) fn package(package: &str) -> Self {
+        Self {
+            package: Some(package.to_owned()),
+            robot: None,
+            streams: None,
+            mapping: None,
+            urdf: None,
+            mesh_path: Vec::new(),
+        }
+    }
+}
+
 /// The robot's files serve runs with.
 pub(crate) struct RobotFiles {
     /// Its URDF.
@@ -137,7 +152,7 @@ pub(crate) fn serve(flags: &SettingFlags, args: &ServeArgs) -> ExitCode {
 /// The robot to serve, as it was given: a package by ID or folder, its
 /// three files, a URDF made into a package in `data`, or else the one
 /// package in `packages`.
-fn chosen(args: &ServeArgs, packages: &Path, data: &Path) -> Outcome<RobotFiles> {
+pub(crate) fn chosen(args: &ServeArgs, packages: &Path, data: &Path) -> Outcome<RobotFiles> {
     let ways: Vec<&str> = [
         args.package
             .as_ref()
@@ -309,11 +324,13 @@ fn say_lint(files: &RobotFiles, packages: &Path) {
 /// The robot serve runs with, and the robot as the API shows it and the
 /// web UI draws it; or none, when it can't be served, and the reasons as
 /// the API shows them, said once here. Checked here once, rather than by
-/// children that would fail and be restarted over and over.
-fn served(
+/// children that would fail and be restarted over and over. `previewing`,
+/// as `kapto package preview` does, its streams needn't be receivable here.
+pub(crate) fn served(
     given: Outcome<RobotFiles>,
     deployment: &DeploymentConfig,
     config_folder: &Path,
+    previewing: bool,
 ) -> (
     Option<RobotFiles>,
     (Arc<RobotOverview>, Arc<Scene>, Layouts),
@@ -323,7 +340,9 @@ fn served(
     }
     let served = given.and_then(|files| {
         let (declarations, _) = load_plan(&files.streams, &RecordSettings::of(deployment))?;
-        receivable(&declarations)?;
+        if !previewing {
+            receivable(&declarations)?;
+        }
         let loaded = robot(&files, &deployment.packages_dir.value, config_folder)?;
         Ok((files, loaded))
     });
@@ -331,10 +350,12 @@ fn served(
         Ok((files, loaded)) => (Some(files), loaded),
         Err(errors) => {
             let reports: Vec<String> = errors.iter().map(KaptoError::report).collect();
-            say!(
-                "The robot can't be served, so Kapto runs without it, receiving and recording nothing, until this is fixed and serve restarted:\n\n{}\n",
-                reports.join("\n\n")
-            );
+            let said = if previewing {
+                "The package can't be previewed: the page shows why, until this is fixed and the preview started again"
+            } else {
+                "The robot can't be served, so Kapto runs without it, receiving and recording nothing, until this is fixed and serve restarted"
+            };
+            say!("{said}:\n\n{}\n", reports.join("\n\n"));
             let overview = RobotOverview {
                 errors: errors.iter().map(ApiError::from).collect(),
                 ..RobotOverview::default()
@@ -362,7 +383,7 @@ pub(crate) fn run(flags: &SettingFlags, given: Outcome<RobotFiles>) -> Outcome<(
     let _data_dir = DataDirLock::take(&deployment.data_dir.value).map_err(|error| vec![error])?;
     let settings = Arc::new(crate::config::overview(&file, &deployment));
     let config_folder = crate::config::config_folder(flags);
-    let (args, (robot, scene, layouts)) = served(given, &deployment, &config_folder);
+    let (args, (robot, scene, layouts)) = served(given, &deployment, &config_folder, false);
     let args = args.as_ref();
     let shutdown = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
@@ -422,6 +443,7 @@ pub(crate) fn run(flags: &SettingFlags, given: Outcome<RobotFiles>) -> Outcome<(
         capture_status: StatusPoller::default(),
         disk_limits: disk_limits(&deployment),
         destinations: deployment.upload_destinations.clone(),
+        preview: None,
     };
     let api_stop = Arc::new(AtomicBool::new(false));
     let api = thread::Builder::new().name("srv-api".into()).spawn({

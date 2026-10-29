@@ -321,7 +321,12 @@ from the folders of `paths.packages`, and identifies a version of each by
 a SHA-256 over all its files, in a form `sha256sum` can check
 (`kapto package list`, which also names the ROS description folders
 serve makes into packages, and `kapto package show`; see the
-[package format](../reference/package.md)). `kapto package lint` loads a
+[package format](../reference/package.md)). `kapto package preview` shows
+a package before its robot sends anything: the API, the web UI and the
+viewer bridge in one process, the bridge sweeping each joint in turn
+through its limits (`kapto_viz::sweep`) in place of the tap, no capture or
+worker, and nothing written but to a temporary folder of its own; the
+status says what is previewed and which joint moves. `kapto package lint` loads a
 package the way Kapto does to run it and reports every problem at once,
 each with its cause code, file and line, and what to do: errors that stop
 Kapto using the package, such as a mapped joint the robot doesn't have, and

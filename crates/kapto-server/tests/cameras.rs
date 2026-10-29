@@ -57,6 +57,7 @@ fn state(folder: &Path) -> ApiState {
             stop_below: 2 << 30,
         },
         destinations: Vec::new(),
+        preview: None,
     }
 }
 

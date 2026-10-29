@@ -562,6 +562,13 @@ error_codes! {
         remedy: "One `kapto serve` runs per data directory (paths.data): two would rebuild, requeue and even delete each other's runtime state in kapto.db. Stop the other one (the message names its process where it can), or give this one a data directory of its own.",
     }
 
+    /// `kapto package preview` runs no capture process: an order to one
+    /// can't be done.
+    ServerPreviewOnly = "server.preview_only" {
+        summary: "This is a preview of a package: nothing is received or recorded",
+        remedy: "Run `kapto serve` with the package to receive and record its robot.",
+    }
+
     /// The server couldn't start one of Kapto's processes, or it didn't
     /// come up.
     ServerChildFailed = "server.child_failed" {

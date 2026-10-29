@@ -30,6 +30,8 @@ mod package;
 mod parent;
 mod pcap;
 mod preflight;
+#[cfg(feature = "run")]
+mod preview;
 mod record;
 mod serve;
 mod session;
