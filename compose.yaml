@@ -5,6 +5,9 @@
 # Tries Kapto without a robot, its episodes uploaded to storage beside it
 # (docs/getting-started/README.md): the page at http://localhost:7700.
 #   docker compose --profile demo up --build
+# Named, so its images, volumes and containers are Kapto's whatever folder
+# the repository is in.
+name: kapto
 services:
   kapto:
     image: kapto:dev
