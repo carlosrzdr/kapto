@@ -318,4 +318,6 @@ retention executor; a simulation's time read from the field given the
 role `time.simulated`, mapped from receive time, never a timestamp;
 the robot chosen when serve starts, a package by ID or a URDF made
 into one on the data volume, kept running with its report when invalid;
+a package previewed by the viewer bridge sweeping its joints, with no
+capture;
 Docker as the only build prerequisite, automation in `cargo xtask`.
