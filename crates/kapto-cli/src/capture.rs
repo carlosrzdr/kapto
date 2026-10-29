@@ -810,7 +810,7 @@ mod tests {
         assert_eq!(
             at(Some("240")).1,
             Duration::from_millis(48),
-            "never less late than at 60, as a thread's waking doesn't speed up"
+            "never under the 48 ms it always was, as a thread's waking doesn't speed up"
         );
     }
 

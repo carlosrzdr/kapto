@@ -10,8 +10,9 @@
 //! publishers keeps its own, as ROS 2 keeps them for a late subscriber:
 //! several nodes may each publish their fixed transforms on `/tf_static`,
 //! and one's newest never pushes out another's, for as many publishers as
-//! are told apart: a ninth takes the place, and the kept messages, of the
-//! one heard from least recently, which the transport says. Their memory
+//! are told apart: a ninth takes the place of the one heard from least
+//! recently, which the transport says, that one's kept messages giving way
+//! to the new one's as it sends them. Their memory
 //! is set aside
 //! once, for as many messages per publisher as the stream's subscription
 //! keeps; keeping one is a copy into it, the publisher's oldest giving way

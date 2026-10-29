@@ -1424,6 +1424,18 @@ mod tests {
             emptying.and_then(|binned| binned.emptying),
             Some(DeletionReason::BinKeepDays)
         );
+        // That deletion ends without deleting, put off; emptied by hand
+        // later, it is recorded as such, not with the reason gone by.
+        let claimed = writer.claim().unwrap().unwrap();
+        writer.finish(claimed.id, None, Vec::new()).unwrap();
+        writer
+            .enqueue_emptying(NEWER, DeletionReason::ByHand)
+            .unwrap();
+        let emptying = writer.reader().unwrap().binned(NEWER).unwrap();
+        assert_eq!(
+            emptying.and_then(|binned| binned.emptying),
+            Some(DeletionReason::ByHand)
+        );
     }
 
     #[test]

@@ -128,8 +128,8 @@ nothing; `episode.json` names such a stream's detection `publisher_count`.
 Eight publishers of a topic are told apart at once, with or without
 counts; a ninth, as a node restarted under a new ID, takes the place of
 the one heard from least recently, its count starting afresh there and,
-on a kept stream, its kept messages taking the place of the replaced
-one's, and the episode says so with a `kapto.publisher_replaced` event.
+on a kept stream, the replaced one's kept messages giving way to its own
+as it sends them, and the episode says so with a `kapto.publisher_replaced` event.
 What a publisher sent before Kapto's subscription matched it can't be
 counted: its first number seen tells nothing of that. A stream with neither
 can't tell its upstream loss, and its counter stays at zero.

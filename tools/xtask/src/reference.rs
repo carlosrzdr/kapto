@@ -798,7 +798,7 @@ fn events_section() -> String {
          | `kapto.stream_lost` | A stream lost messages, at most once a second | `stream`, `lost_upstream`, `dropped_by_us`: how many since the last |\n\
          | `kapto.stream_silent` | A stream sent nothing for 2 s | `stream` |\n\
          | `kapto.stream_back` | A silent stream sent again | `stream` |\n\
-         | `kapto.publisher_replaced` | A new publisher of a ROS 2 topic took the place of the one heard from least recently, every place to tell them apart (8) being taken, at most once a second; the stream's loss is still counted by the new one's numbers where the middleware gives them, and on a stream kept for late subscribers its kept messages take the place of the replaced one's | `stream`, `publishers`: how many since the last |\n\n\
+         | `kapto.publisher_replaced` | A new publisher of a ROS 2 topic took the place of the one heard from least recently, every place to tell them apart (8) being taken, at most once a second; the stream's loss is still counted by the new one's numbers where the middleware gives them, and on a stream kept for late subscribers the replaced one's kept messages give way to the new one's as it sends them | `stream`, `publishers`: how many since the last |\n\n\
          Fields are only ever added, like every output format.\n\n\
          ```json\n{example}\n```\n\n\
          The channel's schema:\n\n\

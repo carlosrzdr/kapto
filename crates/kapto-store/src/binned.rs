@@ -53,9 +53,9 @@ pub(crate) fn record(tx: &Transaction<'_>, binned: &Binned) -> rusqlite::Result<
 }
 
 /// Queues the deletion of `episode`, in the bin, at `now`, noting why it
-/// is being emptied from it, unless a reason was noted already: the first
-/// stands, as the deletion it was noted for may be under way, or failed
-/// and be tried again.
+/// is being emptied from it. While a deletion is already queued or under
+/// way, the reason noted for it stands; once none is, as one ended without
+/// deleting (put off while the episode was uploading), this one is noted.
 pub(crate) fn empty(
     tx: &Transaction<'_>,
     episode: &str,
@@ -63,8 +63,12 @@ pub(crate) fn empty(
     now: i64,
 ) -> rusqlite::Result<Job> {
     tx.execute(
-        "UPDATE binned SET emptying = COALESCE(emptying, ?2) WHERE episode = ?1",
-        params![episode, reason.as_str()],
+        "UPDATE binned SET emptying = CASE
+             WHEN EXISTS (SELECT 1 FROM jobs WHERE kind = ?3 AND episode = ?1
+                          AND state IN ('queued', 'running'))
+             THEN COALESCE(emptying, ?2) ELSE ?2 END
+         WHERE episode = ?1",
+        params![episode, reason.as_str(), jobs::DELETE],
     )?;
     jobs::enqueue_again(tx, jobs::DELETE, episode, now)
 }

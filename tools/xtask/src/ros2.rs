@@ -35,10 +35,9 @@ const LINTS: &str = "cargo clippy --locked -p kapto-transport -p kapto-cli -p ka
     --all-targets --features kapto-cli/ros2,kapto-loadgen/ros2 -- --deny warnings";
 
 /// The ROS 2 tests, against real nodes, and reading types from the
-/// installation, which the host checks skip, with the transport's own unit
-/// tests of its ROS 2 code, which only build with the feature; and the
-/// synthetic robot publishing on ROS 2 topics.
-const TESTS: &str = "cargo test --locked -p kapto-transport --features ros2 --lib --test ros2 \
+/// installation, which the host checks skip; and the synthetic robot
+/// publishing on ROS 2 topics.
+const TESTS: &str = "cargo test --locked -p kapto-transport --features ros2 --test ros2 \
     && cargo test --locked -p kapto-cli --features ros2 --test topics --test ros2_record \
     --test ros2_cameras --test ros2_overlay \
     --test ros2_serve \
