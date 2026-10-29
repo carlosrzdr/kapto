@@ -31,8 +31,10 @@ lint` does, and the address to open, and runs until Ctrl-C.
   moves the robot itself: each moving joint in turn, in the order the URDF
   declares them, from its rest through its lower limit to its upper and
   back, over a few seconds, then the next, round and round. A continuous
-  joint turns once; a joint without limits sweeps a quarter turn, or a
-  tenth of a metre, either way. The poses go through the same forward
+  joint turns once; a joint without limits, or whose limits give it no
+  range (a URDF's `<limit>` without `lower` and `upper` is 0 to 0), sweeps
+  a quarter turn, or a tenth of a metre, either way, so its axis can still
+  be seen. The poses go through the same forward
   kinematics and the same stream to the page as a live robot's, so what
   the page shows is what Kapto would show of the robot sending exactly
   those positions.

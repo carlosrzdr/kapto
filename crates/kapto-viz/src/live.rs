@@ -80,6 +80,17 @@ impl LiveRobot {
         applied
     }
 
+    /// Sets every joint's value at once, in [`Kinematics::joint_names`]
+    /// order, as a sweep previewing the robot does in place of samples, as
+    /// if received at `recv_time_ns` on the monotonic clock. Values past the
+    /// robot's joints are left out.
+    pub fn set(&mut self, values: &[f64], recv_time_ns: u64) {
+        for (joint, value) in self.values.iter_mut().zip(values) {
+            *joint = *value;
+        }
+        self.pending = Some(self.pending.unwrap_or(0).max(recv_time_ns));
+    }
+
     /// The current joint values, in [`Kinematics::joint_names`] order.
     #[must_use]
     pub fn values(&self) -> &[f64] {

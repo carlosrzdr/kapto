@@ -27,6 +27,7 @@ pub mod plots;
 pub mod replay;
 #[cfg(unix)]
 pub mod stream;
+pub mod sweep;
 #[cfg(unix)]
 pub mod tap_reader;
 #[cfg(unix)]
