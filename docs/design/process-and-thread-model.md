@@ -28,8 +28,9 @@ binary:
 - The server starts capture, the viewer bridge and the worker again
   whenever one exits, after a delay that doubles with each quick failure.
   It never restarts capture during a recording. If the server dies, or hangs and
-  stops giving capture its sign of life, capture keeps recording and
-  finishes the current episode. A server that died is then not waited for:
+  stops giving capture its sign of life, capture keeps recording for
+  `capture.control_timeout` (60 s by default), then finishes the current
+  episode. A server that died is then not waited for:
   every process ends once the server that started it has gone and it has
   nothing left to finish, so none is left holding ports or sockets from the
   next server.
@@ -44,6 +45,8 @@ binary:
   finished recordings, never live data.
 - Python plugins run as separate, time-limited processes *(planned)*.
 - Every thread is named, so system tools and profilers show where time goes.
+  Off Linux, where a process isn't told its parent has gone, the worker and
+  the viewer bridge also run `parent-watch`, looking once a second.
 
 ## Consequences
 

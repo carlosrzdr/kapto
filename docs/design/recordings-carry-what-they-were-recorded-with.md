@@ -32,8 +32,8 @@ settings it wasn't recorded with changes its verdict without anyone asking.
 it with.** It is understandable, and its checks reproducible, from the
 file alone.
 
-- **At the start of an episode**, before the first message and before the
-  recording is handed to the writer thread, the capture thread writes
+- **At the start of an episode**, before any message received for it and
+  before the recording is handed to the writer thread, the capture thread writes
   once:
   - a `kapto.episode` metadata record: the episode's ID, Kapto's version,
     when it started, the robot package's identity (ID, version, content
@@ -49,9 +49,10 @@ file alone.
     per episode; `capture.attach_meshes` puts them in. Each mesh left out
     is still named in `kapto.capture` with its SHA-256, so it can be matched
     to a package later;
-  - a `kapto.carried` metadata record, when the episode starts with
-    messages kept from before it ([kept messages](kept-messages-start-each-episode.md)):
-    when each was received.
+  - and, when the episode starts with messages kept from before it
+    ([kept messages](kept-messages-start-each-episode.md)), those
+    messages, then a `kapto.carried` metadata record saying when each
+    was received, written after them as it lists those actually written.
 - **When the recording ends**, once the writer thread has handed the file
   back and before it is closed, the capture thread writes a
   `kapto.summary` metadata record with what `episode.json` says at that

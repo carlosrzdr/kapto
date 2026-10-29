@@ -22,7 +22,8 @@ one with `config.robot_ambiguous`:
   ROS description package, with one `.urdf` (in its `urdf/` folder or at its
   top) but no `package.toml`, is made into a Kapto package on the data
   volume, as `--urdf` makes one, and is named, as that one is, after the
-  URDF's robot; its meshes are found beside it and among the packages next to it. A xacro
+  URDF's robot; its meshes are found beside it, among the packages next to
+  it and under `KAPTO_MESH_PATH`. A xacro
   description is made into one *(planned)*; until then `kapto package
   import` expands it.
 - **A URDF**: `--urdf` or `KAPTO_URDF`, with meshes found beside it or
@@ -41,7 +42,9 @@ folder.
 A package made from a mount is never written into the mount. It is made
 again only when what it was made from changes: the source's content hash
 is kept beside it. Otherwise the one already made is used, with any edits
-made to it there.
+made to it there. A folder of that ID on the data volume that Kapto didn't
+make, without the hash beside it, is never replaced: serve reports
+`package.import_exists` and runs without a robot.
 
 A package made from a URDF receives the robot's ROS 2 joint states: one
 stream on `/joint_states` (`sensor_msgs/msg/JointState`), with each moving

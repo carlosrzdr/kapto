@@ -94,7 +94,9 @@ and the episode's end announced, when that thread is done.**
   over at once, and it queues behind the one being closed: `cap-finalise`
   is one thread taking episodes in the order they stopped, so at most one
   episode is closed at a time, and the Stops are answered and the ends
-  announced in that order.
+  announced in that order. An aborted episode isn't closed: capture's own
+  thread finishes its file and deletes its folder, and its answer and its
+  announcement, not finalised, wait in the same order.
 - **Status.** Capture's status says which episode is being closed, and
   the page shows it beside the live view, which goes on.
 - **Shutting down.** SIGTERM finalises the episode being recorded through

@@ -77,8 +77,10 @@ back by more than a tick, the largest step forward it has taken since its
 last reset, the simulation was reset: the mapping starts a
 new segment there, rather than calling the clock broken; a smaller step
 back is a message out of order, left out. The mapping is worked
-out once, by the worker once the episode is finalised; a replay uses what
-the worker kept, so it plays in simulated time once the worker has run.
+out once, by the worker once the episode is finalised, and kept as a few
+points per segment that stay within 10 ms of the clock's readings; a
+replay maps time by those points, so it plays in simulated time once the
+worker has run.
 Live, the page follows the newest clock values the viewer's bridge sends
 and judges a pause by the same rule, with the package's `pause_silence`,
 which the API gives with the robot: against the median of the clock's last
@@ -112,7 +114,9 @@ between the batches either side of it; pre-flight reads it at its
 window's start and end. A silence's missing messages are its periods
 scaled by the simulated time that passed over the real time it lasted, so
 a paused simulation's are none, and across a reset, where simulated time
-went back, they count in real time. Pre-flight counts each stream's
+went back, they count in real time. As the simulation's time is read as
+the live view last decoded it, as much simulated time as that may lag (at
+least 48 ms) is never counted missing. Pre-flight counts each stream's
 messages per simulated second of its window, or per real second if no
 simulated time passed in it, the simulation paused throughout. Without the live view
 nothing decodes the clock, and both count in real time as for any robot.

@@ -148,7 +148,8 @@ them.** Throughput comes from concurrency, not from a single request:
   `Retry-After` says comes back once `object_store` exposes it.
 - **A bandwidth cap**, optional and off by default, for links shared with
   the robot's own traffic: each request waits until those before it would
-  have taken at the cap.
+  have taken at the cap, and parts are made about a second's worth at it,
+  within the sizes the store takes, so none waits long for its turn.
 - **The defaults are a starting point.** Part size, parallel parts and
   the most requests in flight are all in `[upload]`, overridable per
   destination, so a site with a fast link
@@ -178,9 +179,9 @@ JSON Schema, additive only. An episode whose `_SUCCESS` already matches is
 skipped, never overwritten.
 
 **Every behaviour comes from `[upload]` in `kapto.toml`**: defaults, then
-each destination's overrides, resolved when an upload starts (the engine's
-policy, its backoff, and the store's timeouts), so a change applies to
-uploads that start after it.
+each destination's overrides, read when serve and the worker start (the
+engine's policy, its backoff, and the store's timeouts), so a change applies
+once serve is started again, as for every setting.
 
 - `when`: `"never"` (only by hand), `"finalised"` (every finished episode,
   the default, so nothing is left behind unnoticed), `"finalised_clean"`
