@@ -102,7 +102,8 @@ declares.**
   3. **Made from what the package declares**, shown as *Made from roles*:
      the robot if its URDF moves; each camera; a plot per role group and
      stream, joints first (`joints.*.position`), then the package's other
-     roles, then each decoded stream's other fields, a plot holding at most
+     roles, then each decoded stream's other fields but its sequence number
+     and its clock, which aren't worth a plot, a plot holding at most
      16 fields and the rest going on to the next. Not the streams' health,
      which the header sums up and the console shows in full. The same
      package always gives the same layout.
@@ -151,8 +152,9 @@ declares.**
   another layout offers it rather than taking the operator's place.
 - A new file kind (`layout.toml`, `layouts/<id>/<file>.toml`) with its
   reference page, cause codes for its mistakes (a name taken or too long
-  among them), and API endpoints to list, write, rename and delete a
-  package's named layouts.
+  among them), and API endpoints to list, create, write, rename and delete
+  a package's named layouts, and to check, export and import a layout
+  file, which the server reads as it reads the package's own.
 - The page keeps a copy of each package's own layout as last seen, in the
   browser, to tell when it changed.
 - The live view's fixed arrangement gives way to the generated layout:

@@ -85,7 +85,8 @@ replay.** Forward kinematics is Kapto's own and shared with the checks.
   the configuration and the task set (a task's subtasks among them); the
   moment, on the same clock as the messages, so it lines up with what the
   robot sent; whether it is a moment, the beginning or the end of a stretch,
-  a beginning and its end paired by an ID; where it came from; and an
+  a beginning and its end paired by an ID, or a whole stretch at once with
+  its end; where it came from; and an
   optional text and attributes.
 - **Kapto takes the events, not the page.** The capture process receives
   every event, whoever sends it: itself, the web UI's buttons or keys, the

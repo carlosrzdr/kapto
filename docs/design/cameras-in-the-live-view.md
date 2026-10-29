@@ -141,7 +141,8 @@ JPEG, and sends it to each page over the live view's WebSocket.**
 - **The page draws it.** Each picture goes to a page on the live view's
   WebSocket as a message of its own, beside the frames of poses and
   samples: the camera's position among the streams, when Kapto received
-  the frame, its size, and the JPEG. The page decodes it with the
+  the frame and when the bridge sent it, its size, and the picture, a JPEG
+  or a PNG a camera sent as one, passed on as it came. The page decodes it with the
   browser's own decoder, in a worker off its main thread, and draws the
   newest one per camera. Pictures don't queue behind the frames: each
   camera has one picture waiting per page, a newer one replacing it, and

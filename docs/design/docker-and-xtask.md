@@ -24,15 +24,18 @@ with arguments, and to fail with a clear reason.
   that only runs, as it comes, is run from its own image, pinned in the
   `cargo xtask` command that runs it: Playwright for the UI's flows,
   oasdiff for the API's changes, ROS 2 and buf for the golden files; the
-  UI's tasks run the Node image the Dockerfile pins, without a stage of
-  their own. Every image is pinned.
+  storage servers the uploads are tested against, RustFS and Azurite, are
+  pinned in `compose.yaml`, which the demo runs too; the UI's tasks run
+  the Node image the Dockerfile pins, without a stage of their own. Every
+  image is pinned.
 - **Node.js runs only in Docker.** Building, checking and testing the UI,
   and its flows in a browser, run in containers, so a contributor working
   on Rust needs no Node.js, and one working on the UI needs no particular
   version of it.
 - **Every task is a `cargo xtask` command**, Rust in `tools/xtask`, never a
   shell script or a Makefile: the checks before a pull request (`ci`), the
-  ROS 2 build and tests (`ros2`), uploads against RustFS (`storage`), the
+  ROS 2 build and tests (`ros2`), uploads against RustFS and Azurite
+  (`storage`), the
   UI (`ui`), the generated references (`gen`), fuzzing, benchmarks and
   profiling. Each starts the containers it needs itself.
 - **Working on the Rust code directly** needs a Rust toolchain and the

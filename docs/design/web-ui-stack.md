@@ -27,7 +27,8 @@ fail in odd ways.
   versions of every UI dependency are pinned, with a lockfile.
 - **The built UI is embedded in the `kapto` binary** and served by
   `kapto serve` on the API's origin, under a Content-Security-Policy that
-  allows nothing but that origin and the viewer. A binary built without the
+  allows nothing but that origin and the viewer, and images written into
+  the page (`data:`). A binary built without the
   UI serves a page saying how to build it.
 - **The UI checks `/api/version` when it loads** and refuses to run against
   another API version.
@@ -36,10 +37,10 @@ fail in odd ways.
 - **Interactive controls are Bits UI's**, headless components that bring
   the behaviour and none of the look: selects, popovers, dialogs, toggles,
   menus and tooltips that say more than a name, with their keyboard use,
-  focus and roles for screen readers. The timeline's marks are the one
-  exception: their tooltip is the page's own, one `role="tooltip"` shared
-  by every mark in the strip and placed from script over the one pointed
-  at. Folds are the browser's own
+  focus and roles for screen readers. Two tooltips that follow the pointer
+  over a drawing are the exceptions, the page's own `role="tooltip"`
+  placed from script: the timeline's marks, one shared by every mark in
+  the strip, and a plot's values at the time pointed at. Folds are the browser's own
   `<details>`, and a button or value that only needs naming is named by
   its `title`: both come with keyboard use and roles already. Each is styled with the tokens of `ui/src/app.css`, so the
   page keeps one look of its own, and works under the content policy as it
