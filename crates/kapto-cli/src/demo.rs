@@ -15,7 +15,7 @@ use std::time::Duration;
 use clap::Args;
 use kapto_config::{DeploymentConfig, Source};
 use kapto_core::{ErrorCode, KaptoError, say};
-use kapto_loadgen::{Config, Transport, prepare, run_until};
+use kapto_synthetic::{Config, Transport, prepare, run_until};
 
 use crate::SettingFlags;
 use crate::serve::{self, RobotFiles};

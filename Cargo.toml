@@ -17,7 +17,7 @@ members = [
     "crates/kapto-py",
     "crates/kapto-wasm",
     "crates/kapto-testkit",
-    "tools/kapto-loadgen",
+    "tools/kapto-synthetic",
     "tools/xtask",
 ]
 
@@ -126,7 +126,7 @@ kapto-cli = { path = "crates/kapto-cli", version = "0.0.0", default-features = f
 kapto-py = { path = "crates/kapto-py", version = "0.0.0" }
 kapto-wasm = { path = "crates/kapto-wasm", version = "0.0.0" }
 kapto-testkit = { path = "crates/kapto-testkit", version = "0.0.0" }
-kapto-loadgen = { path = "tools/kapto-loadgen", version = "0.0.0" }
+kapto-synthetic = { path = "tools/kapto-synthetic", version = "0.0.0" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

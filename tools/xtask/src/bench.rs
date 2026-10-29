@@ -436,7 +436,7 @@ fn build(root: &Path, place: Place) -> Result<(), String> {
             "-p",
             "kapto-cli",
             "-p",
-            "kapto-loadgen",
+            "kapto-synthetic",
         ])
         .current_dir(root)
         .status()
@@ -507,7 +507,7 @@ fn record_load_watched(
         if count == 0 {
             continue;
         }
-        let generator = Command::new(binaries.join("kapto-loadgen"))
+        let generator = Command::new(binaries.join("kapto-synthetic"))
             .args(["--streams", &count.to_string()])
             .args(["--rate", &spec.rate.to_string()])
             .args(["--duration", &spec.seconds.to_string()])
@@ -519,7 +519,7 @@ fn record_load_watched(
         generators.push(generator);
     }
     if let Some(sent) = spec.cameras {
-        let generator = Command::new(binaries.join("kapto-loadgen"))
+        let generator = Command::new(binaries.join("kapto-synthetic"))
             .args(["--streams", &sent.count.to_string()])
             .args(["--rate", &sent.fps.to_string()])
             .args(["--duration", &spec.seconds.to_string()])

@@ -16,8 +16,8 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use futures::{FutureExt, StreamExt};
-use kapto_loadgen::pacing::Schedule;
-use kapto_loadgen::payload::{JOINTS, gripper_at, joints_at};
+use kapto_synthetic::pacing::Schedule;
+use kapto_synthetic::payload::{JOINTS, gripper_at, joints_at};
 use r2r::sensor_msgs::msg::{CompressedImage, JointState};
 use r2r::{Context, Node, QosProfile};
 
@@ -86,7 +86,7 @@ fn check_stream(stream: u16, messages: &[JointState]) {
 #[test]
 fn two_streams_at_2_khz_arrive_on_their_topics_every_message_from_the_first_in_order_at_the_rate() {
     let context = Context::create().unwrap();
-    let mut node = Node::create(context, "kapto_loadgen_test", "").unwrap();
+    let mut node = Node::create(context, "kapto_synthetic_test", "").unwrap();
     let qos = QosProfile {
         depth: 1000,
         ..QosProfile::default()
@@ -96,7 +96,7 @@ fn two_streams_at_2_khz_arrive_on_their_topics_every_message_from_the_first_in_o
         .map(|topic| node.subscribe::<JointState>(topic, qos.clone()).unwrap())
         .collect();
 
-    let mut generator = Command::new(env!("CARGO_BIN_EXE_kapto-loadgen"))
+    let mut generator = Command::new(env!("CARGO_BIN_EXE_kapto-synthetic"))
         .args(["--transport", "ros2", "--streams", "2", "--duration", "4"])
         .args(["--rate", &RATE_HZ.to_string()])
         .args(["--wait-for-subscribers", "10"])
@@ -132,7 +132,7 @@ fn two_streams_at_2_khz_arrive_on_their_topics_every_message_from_the_first_in_o
 #[test]
 fn waiting_for_subscribers_fails_naming_the_topics_nobody_subscribed_to() {
     // The other test subscribes to the first two topics at most.
-    let output = Command::new(env!("CARGO_BIN_EXE_kapto-loadgen"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kapto-synthetic"))
         .args(["--transport", "ros2", "--streams", "4", "--duration", "1"])
         .args(["--wait-for-subscribers", "0.5"])
         .output()
@@ -148,7 +148,7 @@ fn waiting_for_subscribers_fails_naming_the_topics_nobody_subscribed_to() {
 #[test]
 fn a_camera_publishes_every_frame_as_a_compressed_jpeg_image_at_its_rate() {
     let context = Context::create().unwrap();
-    let mut node = Node::create(context, "kapto_loadgen_camera_test", "").unwrap();
+    let mut node = Node::create(context, "kapto_synthetic_camera_test", "").unwrap();
     let qos = QosProfile {
         depth: 10,
         ..QosProfile::default()
@@ -156,7 +156,7 @@ fn a_camera_publishes_every_frame_as_a_compressed_jpeg_image_at_its_rate() {
     let mut topic = node
         .subscribe::<CompressedImage>("/camera/image_raw/compressed", qos)
         .unwrap();
-    let mut generator = Command::new(env!("CARGO_BIN_EXE_kapto-loadgen"))
+    let mut generator = Command::new(env!("CARGO_BIN_EXE_kapto-synthetic"))
         .args(["--transport", "ros2", "--camera", "320x240", "--rate", "30"])
         .args(["--duration", "3", "--wait-for-subscribers", "10"])
         .stdout(Stdio::null())

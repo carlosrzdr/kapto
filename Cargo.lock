@@ -1687,11 +1687,11 @@ dependencies = [
  "kapto-config",
  "kapto-core",
  "kapto-decode",
- "kapto-loadgen",
  "kapto-qa",
  "kapto-robot",
  "kapto-server",
  "kapto-store",
+ "kapto-synthetic",
  "kapto-testkit",
  "kapto-transport",
  "kapto-upload",
@@ -1745,19 +1745,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kapto-loadgen"
-version = "0.0.0"
-dependencies = [
- "clap",
- "futures",
- "jpeg-decoder",
- "jpeg-encoder",
- "proptest",
- "r2r",
- "socket2",
-]
-
-[[package]]
 name = "kapto-py"
 version = "0.0.0"
 
@@ -1786,7 +1773,7 @@ dependencies = [
  "kapto-config",
  "kapto-core",
  "kapto-decode",
- "kapto-loadgen",
+ "kapto-synthetic",
  "kapto-testkit",
  "mesh-loader",
  "nalgebra",
@@ -1838,6 +1825,19 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "kapto-synthetic"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "futures",
+ "jpeg-decoder",
+ "jpeg-encoder",
+ "proptest",
+ "r2r",
+ "socket2",
 ]
 
 [[package]]

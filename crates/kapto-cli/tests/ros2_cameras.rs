@@ -23,8 +23,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use kapto_core::sync::lock;
-use kapto_loadgen::camera::Frames;
-use kapto_loadgen::{Config, Transport, run};
+use kapto_synthetic::camera::Frames;
+use kapto_synthetic::{Config, Transport, run};
 
 /// Held by the tests whose synthetic cameras publish on its topics, which
 /// would otherwise reach each other's recordings.

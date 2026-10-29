@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use common::serve::Serve;
 use common::{free_udp_port, root};
-use kapto_loadgen::{Config, Transport, run_until};
+use kapto_synthetic::{Config, Transport, run_until};
 use kapto_testkit::scratch;
 use serde_json::Value;
 

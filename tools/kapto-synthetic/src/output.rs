@@ -161,7 +161,7 @@ impl Output {
             #[cfg(not(feature = "ros2"))]
             Transport::Ros2 => Err(io::Error::new(
                 io::ErrorKind::Unsupported,
-                "this kapto-loadgen was built without ROS 2 (the ros2 feature)",
+                "this kapto-synthetic was built without ROS 2 (the ros2 feature)",
             )),
         }
     }

@@ -1,5 +1,5 @@
 [package]
-name = "kapto-loadgen"
+name = "kapto-synthetic"
 description = "A synthetic robot that sends UDP, TCP or ROS 2 streams at a fixed rate, for Kapto's demo, tests and benchmarks."
 version.workspace = true
 edition.workspace = true

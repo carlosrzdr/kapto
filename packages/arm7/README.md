@@ -11,7 +11,7 @@ no mesh files.
 |---|---|
 | `package.toml` | What the package is: its ID `arm7`, version and name, and where the URDF is |
 | `urdf/arm7.urdf` | The arm: links, joints (`joint_1` to `joint_7`, and `gripper`, which `gripper_mirror` follows) and their limits |
-| `streams.toml` | What the robot sends: one stream, `arm_joints`, with the message layout of the synthetic robot in `tools/kapto-loadgen` |
+| `streams.toml` | What the robot sends: one stream, `arm_joints`, with the message layout of the synthetic robot in `tools/kapto-synthetic` |
 | `mapping.toml` | Which decoded value drives which joint: `arm_joints.joint_positions[0]` to `[6]` for `joint_1` to `joint_7`, `arm_joints.gripper` for `gripper` |
 | `qa.toml` | Which quality checks run on its episodes, and their thresholds: the gate `streams.complete` with no message dropped, every other check with its defaults |
 
@@ -27,7 +27,7 @@ Everything stays well within the joint limits.
 
 ```sh
 cargo run --release --bin kapto -- record --streams packages/arm7/streams.toml --duration 10 --data-dir /tmp/kapto
-cargo run --release -p kapto-loadgen -- --streams 1 --duration 5
+cargo run --release -p kapto-synthetic -- --streams 1 --duration 5
 ```
 
 The recording stores the message layout with the stream, so
@@ -41,7 +41,7 @@ line:
 
 ```sh
 cargo run --release --bin kapto -- serve --robot packages/arm7/urdf/arm7.urdf --streams packages/arm7/streams.toml --mapping packages/arm7/mapping.toml --data-dir /tmp/kapto &
-cargo run --release -p kapto-loadgen -- --streams 1 --duration 60 &
+cargo run --release -p kapto-synthetic -- --streams 1 --duration 60 &
 cargo run --bin kapto -- episode start --data-dir /tmp/kapto
 cargo run --bin kapto -- episode stop --data-dir /tmp/kapto
 ```

@@ -20,8 +20,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 use common::{free_tcp_ports, free_udp_port};
-use kapto_loadgen::Transport;
 use kapto_store::{Episode, LossDetectionKind, verify_episode};
+use kapto_synthetic::Transport;
 use kapto_testkit::TempDir;
 
 /// What `kapto record` exits with when no stream received anything.
@@ -128,7 +128,7 @@ fn record_load(name: &str, count: u16, rate_hz: u32, send_seconds: u64, transpor
     let record_seconds = u32::try_from(send_seconds).unwrap() + 2;
     let (child, _) = start_recording(&streams, &data, record_seconds);
 
-    let config = kapto_loadgen::Config {
+    let config = kapto_synthetic::Config {
         target: SocketAddr::from(([127, 0, 0, 1], port)),
         streams: count,
         rate_hz,
@@ -139,7 +139,7 @@ fn record_load(name: &str, count: u16, rate_hz: u32, send_seconds: u64, transpor
         camera: None,
         raw_camera: false,
     };
-    let (sent, _) = kapto_loadgen::run(&config, |_, _| {}).unwrap();
+    let (sent, _) = kapto_synthetic::run(&config, |_, _| {}).unwrap();
     assert_eq!(sent.send_errors, 0);
     let per_stream = sent.ticks;
 
@@ -228,7 +228,7 @@ fn a_viewer_that_stops_reading_never_costs_the_recording_a_message() {
     let data = dir.0.join("data");
     let (child, _) = start_recording(&streams, &data, 4);
 
-    let config = kapto_loadgen::Config {
+    let config = kapto_synthetic::Config {
         target: SocketAddr::from(([127, 0, 0, 1], port)),
         streams: 4,
         rate_hz: 2_000,
@@ -239,7 +239,7 @@ fn a_viewer_that_stops_reading_never_costs_the_recording_a_message() {
         camera: None,
         raw_camera: false,
     };
-    let (sent, _) = kapto_loadgen::run(&config, |_, _| {}).unwrap();
+    let (sent, _) = kapto_synthetic::run(&config, |_, _| {}).unwrap();
     let output = child.wait_with_output().unwrap();
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "{stdout}");
@@ -737,7 +737,7 @@ fn one_second_recorded(name: &str, args: &[&str]) -> Vec<u8> {
     let streams = streams_file(&dir.0, port, 1, 1_000, Transport::Udp);
     let data = dir.0.join("data");
     let (child, _) = start_recording_with(&streams, &data, 2, args, &[]);
-    let config = kapto_loadgen::Config {
+    let config = kapto_synthetic::Config {
         target: SocketAddr::from(([127, 0, 0, 1], port)),
         streams: 1,
         rate_hz: 1_000,
@@ -748,7 +748,7 @@ fn one_second_recorded(name: &str, args: &[&str]) -> Vec<u8> {
         camera: None,
         raw_camera: false,
     };
-    kapto_loadgen::run(&config, |_, _| {}).unwrap();
+    kapto_synthetic::run(&config, |_, _| {}).unwrap();
     assert!(child.wait_with_output().unwrap().status.success());
     let episode_dir = std::fs::read_dir(&data)
         .unwrap()
@@ -879,7 +879,7 @@ fn streams_that_received_nothing_are_named_and_none_receiving_anything_fails() {
     while !said.ends_with("Started.\n") {
         assert_ne!(stderr.read_line(&mut said).unwrap(), 0, "{said}");
     }
-    let config = kapto_loadgen::Config {
+    let config = kapto_synthetic::Config {
         target: SocketAddr::from(([127, 0, 0, 1], port)),
         streams: 1,
         rate_hz: 1_000,
@@ -890,7 +890,7 @@ fn streams_that_received_nothing_are_named_and_none_receiving_anything_fails() {
         camera: None,
         raw_camera: false,
     };
-    kapto_loadgen::run(&config, |_, _| {}).unwrap();
+    kapto_synthetic::run(&config, |_, _| {}).unwrap();
     std::io::Read::read_to_string(&mut stderr, &mut said).unwrap();
     assert!(child.wait().unwrap().success(), "{said}");
     assert!(

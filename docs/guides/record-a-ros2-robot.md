@@ -258,7 +258,7 @@ docker build --target ros2-dev --tag kapto-ros2-dev --file docker/Dockerfile .
 docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -e CARGO_HOME=/src/target/ros2/cargo -e CARGO_TARGET_DIR=/src/target/ros2 \
   -v "$PWD:/src" -w /src kapto-ros2-dev \
-  bash -c '. /opt/ros/$ROS_DISTRO/setup.sh && cargo run --release -p kapto-loadgen --features ros2 -- --transport ros2'
+  bash -c '. /opt/ros/$ROS_DISTRO/setup.sh && cargo run --release -p kapto-synthetic --features ros2 -- --transport ros2'
 ```
 
 ## Read it back with ROS 2's tools

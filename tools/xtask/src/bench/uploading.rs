@@ -198,7 +198,7 @@ fn record_while(
     let binaries = root.join("target/release");
     let (mut record, pid, _, _) = start_recording(&binaries, &streams, work, &spec, &[])?;
     let start = Instant::now();
-    let generator = Command::new(binaries.join("kapto-loadgen"))
+    let generator = Command::new(binaries.join("kapto-synthetic"))
         .args(["--streams", &spec.streams.to_string()])
         .args(["--rate", &spec.rate.to_string()])
         .args(["--duration", &spec.seconds.to_string()])

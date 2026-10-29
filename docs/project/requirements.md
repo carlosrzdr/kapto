@@ -158,7 +158,7 @@ Suggested Cargo workspace (one repo):
 | `kapto-cli` | `kapto` binary: CLI commands and the `capture`, `viz-bridge` and `worker` subcommands |
 | `kapto-py` | Python bindings (PyO3), published as the **`kapto`** wheel (`import kapto`) |
 | `kapto-wasm` | Rust compiled to WebAssembly for the web UI: logic that must behave exactly as on the server (config validation, role and path-template rules, lint rendering) |
-| `tools/kapto-loadgen` | Synthetic robot: UDP/TCP/ROS 2 streams and a camera, for the demo, tests and benchmarks |
+| `tools/kapto-synthetic` | Synthetic robot: UDP/TCP/ROS 2 streams and a camera, for the demo, tests and benchmarks |
 | `tools/xtask` | Developer automation in Rust (`cargo xtask ci, gen, bench, profile, golden`), instead of shell scripts or Makefiles |
 
 ### 3.1 Process and thread model

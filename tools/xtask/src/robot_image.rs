@@ -192,7 +192,7 @@ fn declare(root: &Path, package: &Path, port: &str) -> Result<(), String> {
 /// The synthetic robot sending to UDP `port` at 500 Hz.
 fn send(root: &Path, port: &str) -> Result<Child, String> {
     Command::new(env!("CARGO"))
-        .args(["run", "--quiet", "--release", "-p", "kapto-loadgen", "--"])
+        .args(["run", "--quiet", "--release", "-p", "kapto-synthetic", "--"])
         .args(["--target", &format!("127.0.0.1:{port}"), "--rate", "500"])
         .current_dir(root)
         .spawn()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `kapto-loadgen`: sends synthetic robot streams over UDP, TCP or ROS 2.
+//! `kapto-synthetic`: sends synthetic robot streams over UDP, TCP or ROS 2.
 
 use std::net::{SocketAddr, ToSocketAddrs};
 use std::process::ExitCode;
@@ -8,12 +8,12 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
-use kapto_loadgen::{Config, Stats, Transport, run};
+use kapto_synthetic::{Config, Stats, Transport, run};
 
 /// Sends synthetic robot streams over UDP, TCP or ROS 2 at a fixed rate, and
 /// reports how accurately it kept to the schedule.
 #[derive(Parser)]
-#[command(name = "kapto-loadgen", version)]
+#[command(name = "kapto-synthetic", version)]
 struct Cli {
     /// Address or host name, and port, of the first stream; stream i uses
     /// the port plus i.

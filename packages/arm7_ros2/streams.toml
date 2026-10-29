@@ -1,7 +1,7 @@
 # What the robot publishes: its joint states on the ROS 2 topic
-# /joint_states at 2 kHz, as the synthetic robot (tools/kapto-loadgen)
+# /joint_states at 2 kHz, as the synthetic robot (tools/kapto-synthetic)
 # does. Start it, in the ROS 2 image, with
-#   cargo run --release -p kapto-loadgen --features ros2 -- --transport ros2
+#   cargo run --release -p kapto-synthetic --features ros2 -- --transport ros2
 # The message type's definition is read from the .msg files in msg/, so the
 # package decodes the same wherever Kapto runs.
 [streams.arm_joints]

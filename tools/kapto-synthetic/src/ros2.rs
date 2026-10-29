@@ -3,7 +3,7 @@
 //! Publishing on ROS 2 topics, as a robot's arm publishes its joint states:
 //! each stream's samples as `sensor_msgs/msg/JointState` messages on a topic
 //! of its own, serialised by ROS 2 itself, through `r2r`, from a node of
-//! the generator's own, `kapto_loadgen`.
+//! the generator's own, `kapto_synthetic`.
 //!
 //! A message names the sample arm's joints, `joint_1` to `joint_7` and then
 //! `gripper` (as `packages/arm7`'s URDF does), with their positions in that
@@ -86,7 +86,7 @@ impl Publishers {
         let mut node =
             // Its own name when it is a camera, so a camera and the joints
             // can run as two generators side by side.
-            Node::create(context, if camera { "kapto_loadgen_camera" } else { "kapto_loadgen" }, "")
+            Node::create(context, if camera { "kapto_synthetic_camera" } else { "kapto_synthetic" }, "")
                 .map_err(|error| failed(&error))?;
         let qos = |depth| QosProfile {
             depth,

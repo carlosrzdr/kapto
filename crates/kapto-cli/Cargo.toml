@@ -20,7 +20,7 @@ default = ["run"]
 run = ["dep:kapto-viz"]
 # ROS 2 topics; needs ROS 2 to build, so only the ROS 2 image has it.
 # The synthetic robot publishing on ROS 2 too, for the tests that run it.
-ros2 = ["kapto-transport/ros2", "kapto-loadgen/ros2"]
+ros2 = ["kapto-transport/ros2", "kapto-synthetic/ros2"]
 # Spans of capture's stages and the worker's jobs written as a Chrome
 # trace, for `cargo xtask profile trace`. Development only: release builds
 # and images never have it.
@@ -36,7 +36,7 @@ kapto-capture.workspace = true
 kapto-config.workspace = true
 kapto-core.workspace = true
 kapto-decode.workspace = true
-kapto-loadgen.workspace = true
+kapto-synthetic.workspace = true
 kapto-qa.workspace = true
 kapto-robot.workspace = true
 kapto-server.workspace = true

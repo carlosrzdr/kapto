@@ -31,8 +31,8 @@ const OVERLAY_PACKAGE: &str = "testdata/ros2/kapto_test_msgs";
 const OVERLAY_MOUNT: &str = "/overlays/kapto_test_msgs";
 
 /// Lints the crates with ROS 2 code.
-const LINTS: &str = "cargo clippy --locked -p kapto-transport -p kapto-cli -p kapto-loadgen \
-    --all-targets --features kapto-cli/ros2,kapto-loadgen/ros2 -- --deny warnings";
+const LINTS: &str = "cargo clippy --locked -p kapto-transport -p kapto-cli -p kapto-synthetic \
+    --all-targets --features kapto-cli/ros2,kapto-synthetic/ros2 -- --deny warnings";
 
 /// The ROS 2 tests, against real nodes, and reading types from the
 /// installation, which the host checks skip; and the synthetic robot
@@ -41,7 +41,7 @@ const TESTS: &str = "cargo test --locked -p kapto-transport --features ros2 --te
     && cargo test --locked -p kapto-cli --features ros2 --test topics --test ros2_record \
     --test ros2_cameras --test ros2_overlay \
     --test ros2_serve \
-    && cargo test --locked -p kapto-loadgen --features ros2 --lib --test ros2 \
+    && cargo test --locked -p kapto-synthetic --features ros2 --lib --test ros2 \
     && cargo test --locked -p kapto-config --test ros2_installation -- --include-ignored";
 
 /// A middleware the image has.

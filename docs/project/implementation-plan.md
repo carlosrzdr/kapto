@@ -143,7 +143,7 @@ kapto/
 │   ├── kapto-wasm/            # Rust → WebAssembly module used by the web UI
 │   └── kapto-py/              # PyO3 bindings → `kapto` wheel
 ├── tools/
-│   ├── kapto-loadgen/         # synthetic robot: UDP/TCP/ROS 2 streams, camera
+│   ├── kapto-synthetic/         # synthetic robot: UDP/TCP/ROS 2 streams, camera
 │   └── xtask/                 # dev automation: ci, gen, bench, golden, demo
 ├── ui/                        # web UI source (built in a Docker stage)
 ├── packages/                  # sample robot packages (DCK-2)
@@ -463,7 +463,7 @@ depend on them.
 | Property | Invariants hold for all inputs, not just examples (ring buffer order, framing reassembly, FK orthonormality, sketch merge associativity) | `proptest` | `tests/` or `src/` | Every push |
 | Snapshot | Human-readable outputs don't change by accident (lint reports, error messages, `episode.json`, CLI help, generated docs) | `insta` | `tests/snapshots/` | Every push; changes reviewed as diffs |
 | Doc | Every example in rustdoc and `docs/` runs | doctests, xtask doc runner | crates, `docs/` | Every push |
-| Integration | Components work together in-process or as processes (loadgen → capture → MCAP → read back) | nextest, real sockets on loopback | `crates/*/tests/` | Every push |
+| Integration | Components work together in-process or as processes (synthetic robot → capture → MCAP → read back) | nextest, real sockets on loopback | `crates/*/tests/` | Every push |
 | Fuzz | Parsers never panic or hang on hostile input (decoders, framing, URDF, xacro, archives, TOML, MCAP recovery) | `cargo-fuzz` (libFuzzer) | `fuzz/` | Nightly, 10 min per target; corpus committed |
 | Golden | Known recordings give known results across versions and across Rust/Python | golden MCAPs + expected JSON | `testdata/golden/` (LFS) | Every PR |
 | Contract | Formats and APIs others build on don't break (JSON Schemas additive, OpenAPI diff, MCAP readable by `mcap` CLI / rosbag2 / Foxglove-compatible schema encodings) | schema diff tool, `oasdiff`, interop containers | `tests/contract/` | Every PR |
@@ -607,7 +607,7 @@ before M16 builds the product version (REQUIREMENTS R0, open question 8).
 
 **How:** in `spikes/relevance/`, not product code. Python notebooks reading
 MCAP (via the `mcap` Python package; the Kapto wheel doesn't exist yet).
-1. Record or obtain two tasks (ideally two embodiments): loadgen scripted
+1. Record or obtain two tasks (ideally two embodiments): kapto-synthetic scripted
    scenarios plus at least one real dataset (e.g. a LeRobot/DROID episode
    set converted to MCAP).
 2. Hand-label "keep" ranges with a written labelling guide.
@@ -670,7 +670,7 @@ thread and hands batches to the same capture queues as UDP.
 Capture takes camera frames as it takes every message: large ones through
 rings of their own ([large messages design](../design/large-messages-in-rings-of-their-own.md)),
 each recorded as received (EFF-1, no transcoding), and the synthetic robot
-can be a camera (`kapto-loadgen --camera`). The viewer shows each camera up
+can be a camera (`kapto-synthetic --camera`). The viewer shows each camera up
 to `viewer.camera_max_fps`. **Open question:** whether direct cameras over
 V4L2 (M15-01) move here rather than waiting for Phase B.
 
@@ -866,7 +866,7 @@ Rust side through an adapter. Stubs generated and verified with
 |---|---|---|---|
 | M14-02 `feat(robot): xacro cross-checked with ros's` | Optional: in the ROS 2 image, ROS's own `xacro` expands a description at import when asked, to cross-check the built-in expander (ROB-11) | The UR description of `testdata/xacro`, outputs compared | — |
 | M14-03 `feat(robot): ros yaml import` | `ros2_control`, joint lists, camera calibration YAML → TOML (ROB-12 import) | Fixture per source format | — |
-| M14-04 `feat(ui): mapping wizard` | Live fields, dropdown mapping, model moves as joints map (ADD-5) | Playwright with loadgen | — |
+| M14-04 `feat(ui): mapping wizard` | Live fields, dropdown mapping, model moves as joints map (ADD-5) | Playwright with kapto-synthetic | — |
 | M14-05 `feat(ui): camera frames` | Link pick, intrinsics, frustum preview (ADD-6) | Playwright | — |
 | M14-06 `feat(robot): edits, versions, hot reload, read-only mounts` | ADD-8, ADD-13, ADD-14 | Edit during recording doesn't affect session | — |
 | M14-07 `feat(robot): templates, scenes, embodiments` | ADD-19, ROB-7 (scene file with mount transforms), ROB-9 | Two-vendor scene FK + viewer | Exit criterion |
@@ -878,7 +878,7 @@ Rust side through an adapter. Stubs generated and verified with
 |---|---|---|---|
 | M15-01 `feat(transport): v4l2 cameras` | MJPEG/H.264 passthrough via V4L2 (`Transport` impl), frame timestamps (TRN-7) | `v4l2loopback` device on ref runner | Still no transcoding |
 | M15-02 `feat(transport): realsense` | Plugin, colour + depth as received (TRN-7) | Hardware test on ref runner (marked) | — |
-| M15-02b `test(capture): point clouds recorded at full rate` | A point cloud is a stream like any other, so nothing should need building to record one: a ROS 2 `sensor_msgs/msg/PointCloud2` topic, or a TCP stream of clouds, declared with a `max_message_bytes` above a datagram's, goes through the rings set aside for large messages and is stored as received. Nothing shows it yet: `kapto-loadgen` gains clouds of a stated size and rate (a 64-beam lidar's, about 2 MB at 10 Hz, and a depth camera's, about 1 MB at 30 Hz), recorded beside the reference load in the ROS 2 image over each middleware and over TCP; the guide says how to declare one. If a cloud's size or rate breaks a stated cost, that is a finding for its own row, not worked around here | Every cloud written, loss counted and none silent; the recording's clouds byte for byte as sent; the memory set aside at startup and capture's CPU against `perf-budget.toml` | A robot's lidar or depth camera recorded |
+| M15-02b `test(capture): point clouds recorded at full rate` | A point cloud is a stream like any other, so nothing should need building to record one: a ROS 2 `sensor_msgs/msg/PointCloud2` topic, or a TCP stream of clouds, declared with a `max_message_bytes` above a datagram's, goes through the rings set aside for large messages and is stored as received. Nothing shows it yet: `kapto-synthetic` gains clouds of a stated size and rate (a 64-beam lidar's, about 2 MB at 10 Hz, and a depth camera's, about 1 MB at 30 Hz), recorded beside the reference load in the ROS 2 image over each middleware and over TCP; the guide says how to declare one. If a cloud's size or rate breaks a stated cost, that is a finding for its own row, not worked around here | Every cloud written, loss counted and none silent; the recording's clouds byte for byte as sent; the memory set aside at startup and capture's CPU against `perf-budget.toml` | A robot's lidar or depth camera recorded |
 | M15-02c `feat(viz): point clouds on the robot, live and in replay` | The point clouds of VIS-10, ahead of the rest of it. Its design document first, in `docs/design/`, as the viewer keeps its memory bounded and its taps lossy: the bridge reading each cloud's `x`, `y`, `z` (and colour or intensity when it has them) by its declared fields, thinning it to a stated number of points, and sending the newest over the frame socket (`viewer.frame_socket`), older ones replaced and counted as cameras' frames are; the page drawing it in three.js in its frame on the robot's model, from the package's mapping of that frame to a link; the cloud's rate to the page capped as cameras' are (`viewer.camera_max_fps`); in replay, read from the recording by its index at the replayed time, as camera frames are. What it settles first: whether the bridge thins in Rust or `kapto-wasm` does it in the page, and how a cloud without a frame on the robot is placed | `kapto-viz` unit tests on thinning and reading fields, against a cloud whose points are known; a Playwright flow with a cloud stream shown live and in replay, and one with a cloud whose frame isn't on the robot; `profile page` with a cloud beside the cameras within the `[page]` budget | A lidar's cloud on the robot as it moves |
 | M15-03 `feat(transport): audio` | ALSA/PulseAudio input (TRN-8) | Loopback audio device | — |
 | M15-04 `feat(capture): rt priority and pinning` | Optional, with `CAP_SYS_NICE` detection (CAP-12, DCK-8) | Works and degrades gracefully without the capability | — |

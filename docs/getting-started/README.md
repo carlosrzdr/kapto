@@ -155,7 +155,7 @@ See [Configuration](../concepts/configuration.md) for how to change them.
 
 ## First recording
 
-Without a robot, the synthetic one in `tools/kapto-loadgen` stands in: it
+Without a robot, the synthetic one in `tools/kapto-synthetic` stands in: it
 sends streams of joint positions over UDP, stream `i` to port 9000 + `i`,
 each message starting with a 4-byte little-endian sequence number. Describe
 two of its streams in a `streams.toml`:
@@ -177,7 +177,7 @@ terminal:
 
 ```sh
 target/release/kapto record --streams streams.toml --duration 10 --data-dir /tmp/kapto
-target/release/kapto-loadgen --streams 2 --duration 5
+target/release/kapto-synthetic --streams 2 --duration 5
 ```
 
 While it records, Kapto prints a line per second with how many messages it

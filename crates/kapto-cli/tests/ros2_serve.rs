@@ -25,7 +25,7 @@ use std::time::Duration;
 
 use common::root;
 use common::serve::Serve;
-use kapto_loadgen::{Config, Transport, run_until};
+use kapto_synthetic::{Config, Transport, run_until};
 use kapto_testkit::{scratch, wait_until};
 use serde_json::Value;
 

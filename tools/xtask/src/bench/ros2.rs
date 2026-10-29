@@ -434,7 +434,7 @@ struct Sent {
 fn send(binaries: &Path, args: &Ros2Args, pid: u32, bridge_pid: u32) -> Result<Sent, String> {
     let start = Instant::now();
     let cameras = start_cameras(binaries, args)?;
-    let mut generator = Command::new(binaries.join("kapto-loadgen"))
+    let mut generator = Command::new(binaries.join("kapto-synthetic"))
         .args(["--transport", "ros2"])
         .args(["--streams", &args.streams.to_string()])
         .args(["--rate", &RATE_HZ.to_string()])
@@ -537,7 +537,7 @@ fn start_cameras(binaries: &Path, args: &Ros2Args) -> Result<Option<Sending>, St
     let Some(cameras) = args.cameras() else {
         return Ok(None);
     };
-    let mut started = Command::new(binaries.join("kapto-loadgen"))
+    let mut started = Command::new(binaries.join("kapto-synthetic"))
         .args(["--transport", "ros2"])
         .args(["--streams", &cameras.count.to_string()])
         .args(["--rate", &cameras.fps.to_string()])
@@ -571,8 +571,8 @@ fn start_cameras(binaries: &Path, args: &Ros2Args) -> Result<Option<Sending>, St
 fn build(root: &Path) -> Result<PathBuf, String> {
     let built = Command::new(env!("CARGO"))
         .args(["build", "--release", "--quiet", "--locked"])
-        .args(["-p", "kapto-cli", "-p", "kapto-loadgen"])
-        .args(["--features", "kapto-cli/ros2,kapto-loadgen/ros2"])
+        .args(["-p", "kapto-cli", "-p", "kapto-synthetic"])
+        .args(["--features", "kapto-cli/ros2,kapto-synthetic/ros2"])
         .current_dir(root)
         .status()
         .map_err(|error| format!("can't run cargo: {error}"))?;

@@ -94,7 +94,7 @@ const JOBS_WAIT: Duration = Duration::from_mins(10);
 /// and its report; the folder they are in and the report.
 pub(super) fn traced(root: &Path, args: TraceArgs) -> Result<(PathBuf, String), String> {
     let built = Command::new(env!("CARGO"))
-        .args(["build", "--release", "--quiet", "-p", "kapto-loadgen"])
+        .args(["build", "--release", "--quiet", "-p", "kapto-synthetic"])
         .args(["-p", "kapto-cli", "--features", "kapto-cli/profiling"])
         .env("CARGO_TARGET_DIR", root.join(TARGET_DIR))
         .current_dir(root)

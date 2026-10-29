@@ -19,10 +19,10 @@ use std::time::{Duration, Instant};
 use clap::Args;
 use kapto_capture::control::{ANSWER_TIMEOUT, ControlClient, NewEvent, Request, Response};
 use kapto_core::{ErrorCode, KaptoError, say};
-use kapto_loadgen::faults::{Fault, Faults};
-use kapto_loadgen::{Config, Transport, run_with_faults};
 use kapto_store::db::DATABASE_FILE;
 use kapto_store::{Phase, QaRun, Reader, Verdict};
+use kapto_synthetic::faults::{Fault, Faults};
+use kapto_synthetic::{Config, Transport, run_with_faults};
 
 use crate::SettingFlags;
 use crate::demo::write_arm7;

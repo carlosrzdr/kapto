@@ -23,7 +23,7 @@ xacro-rs.workspace = true
 
 [dev-dependencies]
 kapto-testkit.workspace = true
-kapto-loadgen.workspace = true
+kapto-synthetic.workspace = true
 proptest.workspace = true
 serde_json.workspace = true
 

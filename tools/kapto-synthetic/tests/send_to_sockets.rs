@@ -14,8 +14,8 @@ use std::net::{SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use kapto_loadgen::payload::{GRIPPER_OPEN, READY_POSE, SIZE, Sample};
-use kapto_loadgen::{Config, Transport, run};
+use kapto_synthetic::payload::{GRIPPER_OPEN, READY_POSE, SIZE, Sample};
+use kapto_synthetic::{Config, Transport, run};
 
 /// Binds `count` sockets on consecutive loopback ports, retrying from another
 /// starting port if one is taken.

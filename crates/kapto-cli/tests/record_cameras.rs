@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use common::{free_tcp_ports, free_udp_port, root};
 use kapto_capture::tap::frames::{HEADER, read_header};
-use kapto_loadgen::{Config, Transport, run};
+use kapto_synthetic::{Config, Transport, run};
 use kapto_testkit::TempDir;
 
 /// Seconds the camera sends for.

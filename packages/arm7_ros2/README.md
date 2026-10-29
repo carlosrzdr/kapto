@@ -2,7 +2,7 @@
 
 The sample seven-joint arm of [`packages/arm7`](../arm7/README.md), as a
 ROS 2 robot: it publishes its joint states as `sensor_msgs/msg/JointState`
-on `/joint_states`, at 2 kHz, as the synthetic robot in `tools/kapto-loadgen`
+on `/joint_states`, at 2 kHz, as the synthetic robot in `tools/kapto-synthetic`
 does with `--transport ros2`. It is the example of
 [Record a ROS 2 robot](../../docs/guides/record-a-ros2-robot.md).
 

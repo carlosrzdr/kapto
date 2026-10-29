@@ -383,7 +383,7 @@ in a few lines of C++ (`teardown.cpp`): a C++ middleware such as Zenoh's
 may throw as it closes, and an exception that reached Rust would abort
 Kapto rather than let the receiver end.
 
-For testing without a robot, `tools/kapto-loadgen` is a synthetic robot: it
+For testing without a robot, `tools/kapto-synthetic` is a synthetic robot: it
 sends any number of streams at a fixed rate (2 kHz by default), each
 message carrying a sequence number, a timestamp and seven joint positions,
 and reports how punctually it kept to the schedule. Streams go over UDP, or
@@ -414,7 +414,7 @@ that runs the scene without Isaac Sim's window.
 cargo run --quiet --bin kapto -- config show
 cargo run --quiet --bin kapto -- config validate --port 0     # an invalid value, reported with a remedy
 docker compose build && docker run --rm kapto:dev
-cargo run --release -p kapto-loadgen -- --streams 16 --duration 5
+cargo run --release -p kapto-synthetic -- --streams 16 --duration 5
 ```
 
 While recording, a **live tap** feeds the viewer without ever slowing the
@@ -700,7 +700,7 @@ the synthetic robot.
 
 ```sh
 cargo run --release --bin kapto -- record --streams streams.toml --duration 10 --data-dir /tmp/kapto &
-cargo run --release -p kapto-loadgen -- --streams 4 --duration 5
+cargo run --release -p kapto-synthetic -- --streams 4 --duration 5
 ```
 
 To watch the sample arm move, run `kapto serve` (below), send the
@@ -730,7 +730,7 @@ the episode being recorded and ends the process.
 
 ```sh
 cargo run --release --bin kapto -- capture --streams packages/arm7/streams.toml --data-dir /tmp/kapto &
-cargo run --release -p kapto-loadgen -- --streams 1 --duration 30 &
+cargo run --release -p kapto-synthetic -- --streams 1 --duration 30 &
 cargo run --bin kapto -- episode start --data-dir /tmp/kapto
 cargo run --bin kapto -- episode status --data-dir /tmp/kapto
 cargo run --bin kapto -- episode stop --data-dir /tmp/kapto
@@ -1117,7 +1117,7 @@ curl -s http://127.0.0.1:7700/api/episodes
 
 ```sh
 cargo run --release --bin kapto -- serve --package packages/arm7 --data-dir /tmp/kapto &
-cargo run --release -p kapto-loadgen -- --streams 1 --duration 60
+cargo run --release -p kapto-synthetic -- --streams 1 --duration 60
 ```
 
 `kapto demo` is `kapto serve` with a robot to show: it writes the sample

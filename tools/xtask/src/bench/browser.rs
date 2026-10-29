@@ -290,7 +290,7 @@ pub(super) fn watch(
 
     let (mut kapto, url) = start_serve(&binaries, root, &streams, &mapping, &data, &config)?;
     let mut generators = Vec::new();
-    let mut generator = Command::new(binaries.join("kapto-loadgen"));
+    let mut generator = Command::new(binaries.join("kapto-synthetic"));
     generator
         .args(["--streams", &spec.streams.to_string()])
         .args(["--rate", &spec.rate.to_string()])
@@ -298,7 +298,7 @@ pub(super) fn watch(
         .args(["--target", &format!("127.0.0.1:{port}")]);
     generators.push(generator);
     if let Some(sent) = spec.cameras {
-        let mut generator = Command::new(binaries.join("kapto-loadgen"));
+        let mut generator = Command::new(binaries.join("kapto-synthetic"));
         generator
             .args(["--streams", &sent.count.to_string()])
             .args(["--rate", &sent.fps.to_string()])

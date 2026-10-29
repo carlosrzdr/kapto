@@ -310,7 +310,7 @@ fn build(root: &Path) -> Result<(), String> {
             "-p",
             "kapto-cli",
             "-p",
-            "kapto-loadgen",
+            "kapto-synthetic",
         ])
         .env("RUSTFLAGS", "-C force-frame-pointers=yes")
         .env("CARGO_TARGET_DIR", root.join(TARGET_DIR))

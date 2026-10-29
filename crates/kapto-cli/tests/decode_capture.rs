@@ -15,7 +15,7 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
-use kapto_loadgen::payload::{SIZE, Sample};
+use kapto_synthetic::payload::{SIZE, Sample};
 use kapto_testkit::TempDir;
 
 /// A folder for one test with a copy of the sample arm in `arm7`, removed

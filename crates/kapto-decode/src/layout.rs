@@ -276,7 +276,7 @@ mod tests {
     use super::*;
 
     /// The load generator's message: sequence number, sender clock, 7 joints.
-    fn loadgen_layout() -> StructLayout {
+    fn synthetic_layout() -> StructLayout {
         StructLayout {
             fields: vec![
                 FieldSpec::new("sequence", ScalarType::U32, 0),
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn the_load_generators_message_decodes_into_named_values() {
-        let decoder = loadgen_layout().compile().unwrap();
+        let decoder = synthetic_layout().compile().unwrap();
         let mut payload = Vec::new();
         payload.extend(42_u32.to_le_bytes());
         payload.extend(1_772_700_703_000_000_000_u64.to_le_bytes());
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn a_payload_too_short_for_the_layout_is_not_decoded() {
-        let decoder = loadgen_layout().compile().unwrap();
+        let decoder = synthetic_layout().compile().unwrap();
         assert_eq!(
             decode(&decoder, &[0; 67]),
             Err(DecodeError::TooShort {
@@ -444,7 +444,7 @@ mod tests {
 
     #[test]
     fn an_output_of_the_wrong_size_is_refused() {
-        let decoder = loadgen_layout().compile().unwrap();
+        let decoder = synthetic_layout().compile().unwrap();
         let mut out = [Value::default(); 3];
         assert_eq!(
             decoder.decode(&[0; 68], &mut out),
@@ -626,7 +626,7 @@ mod tests {
 
         #[test]
         fn any_bytes_decode_or_fail_cleanly(payload in prop::collection::vec(any::<u8>(), 0..100)) {
-            let decoder = loadgen_layout().compile().unwrap();
+            let decoder = synthetic_layout().compile().unwrap();
             let result = decode(&decoder, &payload);
             prop_assert_eq!(result.is_ok(), payload.len() >= 68);
         }

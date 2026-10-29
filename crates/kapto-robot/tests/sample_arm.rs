@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 
 use kapto_config::{ConfigFile, DecoderDeclaration, StreamDeclaration, parse_streams};
 use kapto_decode::{Decoder, Value};
-use kapto_loadgen::payload::{JOINTS, SIZE, Sample, gripper_at, joints_at};
 use kapto_robot::{Kinematics, RobotModel, load_urdf};
+use kapto_synthetic::payload::{JOINTS, SIZE, Sample, gripper_at, joints_at};
 
 fn package() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/arm7")

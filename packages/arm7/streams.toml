@@ -1,6 +1,6 @@
-# What the synthetic robot (tools/kapto-loadgen) sends: one stream of joint
+# What the synthetic robot (tools/kapto-synthetic) sends: one stream of joint
 # positions and the gripper opening at 2 kHz on UDP port 9000. Start it with
-#   cargo run --release -p kapto-loadgen -- --streams 1
+#   cargo run --release -p kapto-synthetic -- --streams 1
 [streams.arm_joints]
 rate_hz = 2000
 max_message_bytes = 76
