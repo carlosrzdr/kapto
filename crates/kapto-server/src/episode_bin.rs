@@ -178,18 +178,25 @@ pub fn empty(store: &Writer) -> Result<usize, KaptoError> {
     Ok(in_bin.len())
 }
 
-/// Whether `episode`, in the bin, may be deleted now by job `job`: nothing
-/// else of it is being done, such as an upload stopping.
+/// Whether `episode`, in the bin, may be deleted now by job `job`: the
+/// bin's own rules asked for it (a reason was noted: `bin.keep_days`, the
+/// disk low, or the bin emptied by hand), not a deletion retention queued
+/// before it was put in the bin, and nothing else of it is being done, such
+/// as an upload stopping.
 ///
 /// # Errors
 ///
 /// `store.query_failed` if reading failed.
 pub fn may_empty(store: &Writer, episode: &str, job: JobId) -> Result<bool, KaptoError> {
-    Ok(!store
-        .reader()?
-        .jobs_of(episode)?
-        .iter()
-        .any(|other| other.id != job && other.state == JobState::Running))
+    let reader = store.reader()?;
+    let asked = reader
+        .binned(episode)?
+        .is_some_and(|binned| binned.emptying.is_some());
+    Ok(asked
+        && !reader
+            .jobs_of(episode)?
+            .iter()
+            .any(|other| other.id != job && other.state == JobState::Running))
 }
 
 /// Records `episode`, emptied from the bin, as deleted for the reason

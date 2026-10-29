@@ -59,7 +59,9 @@ back.**
   aside, reported, removed. Serve then records it as deleted here, by hand,
   keeping its summary, which the list shows as it shows an episode deleted
   after its upload, and ends the jobs it had waiting. The bin is emptied
-  whether or not any upload destination is configured.
+  whether or not any upload destination is configured, and only by these
+  rules: retention's own deletions (`upload.delete_local`) leave an
+  episode in the bin alone, so it can be put back until then.
 - **A crash** between renaming into the bin and recording it leaves a
   folder in `.bin` that `kapto.db` doesn't know: serve records it as put in
   the bin when it next starts, so nothing in `.bin` is ever forgotten; and

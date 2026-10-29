@@ -146,14 +146,17 @@ pub(crate) fn not_indexed(tx: &Transaction<'_>) -> rusqlite::Result<Vec<(String,
     .collect()
 }
 
-/// Each indexed episode not deleted here, with when it started and on how
-/// many destinations it is uploaded, oldest first.
+/// Each indexed episode not deleted here nor in the bin, with when it
+/// started and on how many destinations it is uploaded, oldest first: what
+/// retention may delete. One in the bin is the bin's, so it can be put back
+/// until the bin's own rules empty it.
 pub(crate) fn kept_here(connection: &Connection) -> rusqlite::Result<Vec<(String, i64, u32)>> {
     connection
         .prepare_cached(
             "SELECT e.id, e.started_utc_ns,
                 (SELECT COUNT(*) FROM uploads u WHERE u.episode = e.id AND u.state = 'uploaded')
              FROM episodes e WHERE e.id NOT IN (SELECT episode FROM deletions)
+                 AND e.id NOT IN (SELECT episode FROM binned)
              ORDER BY e.started_utc_ns, e.id",
         )?
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?

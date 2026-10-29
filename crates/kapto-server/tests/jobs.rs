@@ -703,6 +703,26 @@ fn a_deletion_is_not_handed_out_while_another_job_of_the_episode_is_waiting() {
 }
 
 #[test]
+fn retention_leaves_an_episode_in_the_bin_to_the_bin_so_it_can_still_be_put_back() {
+    let (store, _server, mut worker) = retaining(
+        "retention-skips-bin",
+        deletes(DeleteLocal::AfterUpload, 1, false),
+        &[FIRST, SECOND],
+    );
+    // FIRST put in the bin today; SECOND's deletion, queued by retention
+    // before it went in, waits too.
+    binned(&store, FIRST, 0);
+    store.enqueue_again("delete", SECOND).unwrap();
+    binned(&store, SECOND, 0);
+    assert_eq!(worker.ask(NEXT_DELETE)["job"], Value::Null);
+    let reader = store.reader().unwrap();
+    for episode in [FIRST, SECOND] {
+        assert_eq!(reader.deletion(episode).unwrap(), None, "{episode}");
+        assert!(reader.binned(episode).unwrap().is_some(), "{episode}");
+    }
+}
+
+#[test]
 fn an_episode_put_in_the_bin_as_retention_deletes_it_is_recorded_with_retention_s_reason() {
     let (store, _server, mut worker) = retaining(
         "retention-then-bin",
