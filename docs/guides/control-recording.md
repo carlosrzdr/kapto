@@ -134,6 +134,11 @@ each text up to 1024 characters; anything else is refused with
 `api.invalid_request` before capture is asked. From a shell,
 `kapto episode start --run scene=kitchen --run seed=42` does the same.
 
+An episode recorded from a simulation, whose package gives a field the
+role `time.simulated`, says so (`"simulated": true` in `episode.json` and
+the episode list), and `GET /api/episodes?simulated=true` lists only those,
+`?simulated=false` only a real robot's.
+
 ## Marking what happened
 
 An event marks what happened while the robot was recorded, so episodes and

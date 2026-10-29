@@ -486,6 +486,11 @@ export interface EpisodeSummary {
    * `null` if recording finished it. Its streams' losses aren't known.
    */
   recovered?: EpisodeRecovered | null;
+  /**
+   * Whether it was recorded from a simulation: its package gives a field
+   * the role `time.simulated`.
+   */
+  simulated?: boolean;
   /** When recording started, in nanoseconds since the Unix epoch. */
   started_utc_ns: number;
   /**

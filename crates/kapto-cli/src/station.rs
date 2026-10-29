@@ -98,6 +98,9 @@ pub(crate) struct Station {
     pub(crate) session: (Option<SessionProfile>, Option<SessionTask>),
     /// What the next episode is run with, as given with Start.
     pub(crate) run: BTreeMap<String, String>,
+    /// Whether the streams are a simulation's: the package gives a field
+    /// the role `time.simulated`, so each episode says it was simulated.
+    pub(crate) simulates: bool,
     /// Pre-flight's latest run as the next episode keeps it, if it ran.
     pub(crate) preflight: Option<Preflight>,
     /// How each episode's recording is written (`capture.compression`).
@@ -405,6 +408,7 @@ impl Station {
             carried: Carried::default(),
             session: (None, None),
             run: BTreeMap::new(),
+            simulates: false,
             preflight: None,
             writer: WriterConfig::default(),
             settings: BTreeMap::new(),
@@ -618,11 +622,12 @@ impl Station {
         (times, buffers, streams, commands): Description,
         table: String,
     ) -> Closing {
-        let (package, session, preflight, run) = (
+        let (package, session, preflight, run, simulates) = (
             self.package.clone(),
             self.session.clone(),
             self.preflight.clone(),
             self.run.clone(),
+            self.simulates,
         );
         // It may wait behind another episode being closed: its `cap-hash`
         // ends meanwhile, holding no thread or buffer.
@@ -644,6 +649,7 @@ impl Station {
             .with_session(session.0, session.1)
             .with_preflight(preflight)
             .with_run(run)
+            .with_simulated(simulates)
         });
         Closing {
             episode,

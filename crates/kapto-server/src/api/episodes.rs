@@ -63,6 +63,10 @@ pub struct EpisodeSummary {
     /// the Unix epoch; `null` unless it is in the bin.
     #[serde(default)]
     pub binned_utc_ns: Option<i64>,
+    /// Whether it was recorded from a simulation: its package gives a field
+    /// the role `time.simulated`.
+    #[serde(default)]
+    pub simulated: bool,
 }
 
 /// Which episodes to list.
@@ -78,6 +82,9 @@ pub struct EpisodesQuery {
     /// Only those in the bin (`true`), deleted by hand; none of them if
     /// not given.
     pub bin: Option<bool>,
+    /// Only those recorded from a simulation (`true`), or from a real
+    /// robot (`false`); both if not given.
+    pub simulated: Option<bool>,
 }
 
 /// The finalised episodes in the data directory, newest first. Folders
@@ -89,7 +96,8 @@ pub struct EpisodesQuery {
         ("limit" = Option<usize>, Query, description = "At most this many, newest first; 100 if not given."),
         ("accepted" = Option<bool>, Query, description = "Only those the quality checks accepted (`true`) or rejected (`false`), which leaves out those not checked yet; every episode if not given."),
         ("event" = Option<String>, Query, description = "Only those with an event of this kind, e.g. `intervention`, which leaves out those whose events weren't read yet; every episode if not given."),
-        ("bin" = Option<bool>, Query, description = "Only those in the bin, deleted by hand and not emptied yet (`true`); none of them if not given.")
+        ("bin" = Option<bool>, Query, description = "Only those in the bin, deleted by hand and not emptied yet (`true`); none of them if not given."),
+        ("simulated" = Option<bool>, Query, description = "Only those recorded from a simulation (`true`), whose package gives a field the role `time.simulated`, or from a real robot (`false`); both if not given.")
     ),
     responses(
         (status = 200, body = Vec<EpisodeSummary>),
@@ -112,7 +120,12 @@ pub(super) async fn episodes(
             .map(|binned| (binned.episode, binned.binned_utc_ns))
             .collect();
         let in_bin = query.bin.unwrap_or(false);
-        let listed = reader.list(limit, query.accepted, query.event.as_deref(), in_bin)?;
+        let listed = reader.list(
+            limit,
+            query.accepted,
+            query.event.as_deref(),
+            (in_bin, query.simulated),
+        )?;
         Ok::<_, KaptoError>(
             listed
                 .into_iter()
@@ -212,6 +225,7 @@ impl From<ListedEpisode> for EpisodeSummary {
             recovered: episode.recovered.map(EpisodeRecovered::from),
             stored_here: true,
             binned_utc_ns: None,
+            simulated: episode.simulated,
             streams: episode
                 .streams
                 .into_iter()

@@ -100,6 +100,20 @@ pub struct Episode {
     /// Absent if nothing was given.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub run: BTreeMap<String, String>,
+    /// Whether it was recorded from a simulation: its package gives a
+    /// field the role `time.simulated`. Absent for a real robot's.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub simulated: bool,
+}
+
+/// Whether `value` is false, so a field that is only ever said when true
+/// is left out otherwise.
+#[allow(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 /// How an episode was recovered.
@@ -458,6 +472,7 @@ impl Episode {
             recovered: None,
             preflight: None,
             run: BTreeMap::new(),
+            simulated: false,
         }
     }
 
@@ -487,6 +502,13 @@ impl Episode {
     ) -> Self {
         self.profile = profile;
         self.task = task;
+        self
+    }
+
+    /// The same, recorded from a simulation if `simulated`.
+    #[must_use]
+    pub fn with_simulated(mut self, simulated: bool) -> Self {
+        self.simulated = simulated;
         self
     }
 

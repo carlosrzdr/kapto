@@ -262,6 +262,7 @@ fn open_station(
 ) -> Outcome<Station> {
     let (package, carried) = package_of(streams, mapping, deployment.attach_meshes.value);
     let clock = carried.simulated_clock(declarations);
+    let simulates = clock.is_some();
     let mut station = Station::open(
         plan,
         (declarations, clock),
@@ -273,6 +274,7 @@ fn open_station(
     (station.package, station.carried) = (package, carried);
     station.writer = writer_config(deployment);
     station.settings = recorded_settings(deployment);
+    station.simulates = simulates;
     Ok(station)
 }
 

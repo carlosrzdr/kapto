@@ -80,6 +80,15 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "simulated",
+            "in": "query",
+            "description": "Only those recorded from a simulation (`true`), whose package gives a field the role `time.simulated`, or from a real robot (`false`); both if not given.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -3383,6 +3392,10 @@
                 "type": "null"
               }
             ]
+          },
+          "simulated": {
+            "type": "boolean",
+            "description": "Whether it was recorded from a simulation: its package gives a field\nthe role `time.simulated`."
           },
           "started_utc_ns": {
             "type": "integer",

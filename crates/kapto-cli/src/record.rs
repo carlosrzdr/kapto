@@ -963,6 +963,7 @@ fn session(
     let writer = crate::capture::writer_config(&deployment);
     let (package, carried) = package_of(streams, mapping, deployment.attach_meshes.value);
     let clock = carried.simulated_clock(&declarations);
+    let simulates = clock.is_some();
     let mut station = Station::open(
         plan,
         (&declarations, clock),
@@ -974,6 +975,7 @@ fn session(
     (station.package, station.carried) = (package, carried);
     station.writer = writer;
     station.settings = crate::capture::recorded_settings(&deployment);
+    station.simulates = simulates;
     if station.package.is_some() {
         say!("Recording with {}.", describe(station.package.as_ref()));
     } else {

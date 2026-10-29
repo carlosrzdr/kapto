@@ -62,7 +62,8 @@ const SCHEMA: &[&str] = &[
         recovered_at_utc_ns INTEGER,
         recovered_bytes_cut INTEGER,
         recovered_last_message_utc_ns INTEGER,
-        recovered_reason TEXT
+        recovered_reason TEXT,
+        simulated INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE episode_streams (
         episode TEXT NOT NULL REFERENCES episodes (id) ON DELETE CASCADE,
@@ -121,6 +122,8 @@ pub struct IndexedEpisode {
     pub task_name: Option<String>,
     /// How it was recovered, if recording stopped without finishing it.
     pub recovered: Option<Recovered>,
+    /// Whether it was recorded from a simulation.
+    pub simulated: bool,
     /// Each stream's counts, in declaration order.
     pub streams: Vec<IndexedStream>,
 }
@@ -170,6 +173,7 @@ impl From<Episode> for IndexedEpisode {
             task_hash: episode.task.as_ref().and_then(|task| task.hash.clone()),
             task_name: episode.task.and_then(|task| task.name),
             recovered: episode.recovered,
+            simulated: episode.simulated,
             streams: episode
                 .streams
                 .into_iter()
@@ -686,7 +690,7 @@ fn insert(tx: &Transaction<'_>, episode: &IndexedEpisode) -> rusqlite::Result<()
     let recovered = episode.recovered.as_ref();
     tx.execute(
         "INSERT INTO episodes
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
         params![
             episode.id,
             episode.started_utc_ns,
@@ -705,6 +709,7 @@ fn insert(tx: &Transaction<'_>, episode: &IndexedEpisode) -> rusqlite::Result<()
             recovered.map(|recovered| recovered.bytes_cut),
             recovered.and_then(|recovered| recovered.last_message_utc_ns),
             recovered.map(|recovered| &recovered.reason),
+            episode.simulated,
         ],
     )?;
     let mut statement =
@@ -751,7 +756,7 @@ impl Reader {
     ///
     /// `store.query_failed` if reading failed.
     pub fn episodes(&self, limit: usize) -> Result<Vec<IndexedEpisode>, KaptoError> {
-        self.list(limit, None, None, false)
+        self.list(limit, None, None, (false, None))
             .map(|listed| listed.into_iter().map(|listed| listed.episode).collect())
     }
 
@@ -770,7 +775,7 @@ impl Reader {
         limit: usize,
         accepted: Option<bool>,
         event: Option<&str>,
-        in_bin: bool,
+        (in_bin, simulated): (bool, Option<bool>),
     ) -> Result<Vec<ListedEpisode>, KaptoError> {
         // Accepted unless a gate failed; unknown until checked.
         let mut episodes = self
@@ -788,6 +793,7 @@ impl Reader {
                    AND (?3 IS NULL OR EXISTS (SELECT 1 FROM episode_events
                                               WHERE episode = id AND kind = ?3))
                    AND ?4 = EXISTS (SELECT 1 FROM binned WHERE binned.episode = id)
+                   AND (?5 IS NULL OR simulated = ?5)
                  ORDER BY id DESC LIMIT ?1",
             )
             .map_err(query_failed)?;
@@ -799,7 +805,7 @@ impl Reader {
             )
             .map_err(query_failed)?;
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = episodes.query_map(params![limit, accepted, event, in_bin], |row| {
+        let rows = episodes.query_map(params![limit, accepted, event, in_bin, simulated], |row| {
             let package = match (row.get(4)?, row.get(5)?, row.get(6)?) {
                 (Some(id), Some(version), Some(hash)) => {
                     Some(PackageIdentity { id, version, hash })
@@ -830,11 +836,12 @@ impl Reader {
                 task_hash: row.get(11)?,
                 task_name: row.get(12)?,
                 recovered,
+                simulated: row.get(17)?,
                 streams: Vec::new(),
             };
             Ok(ListedEpisode {
                 episode,
-                accepted: row.get(17)?,
+                accepted: row.get(18)?,
                 events: None,
             })
         });
@@ -1266,6 +1273,7 @@ mod tests {
                 last_message_utc_ns: None,
                 reason: "recording stopped".to_owned(),
             }),
+            simulated: false,
             streams: vec![
                 stream("arm_joints", 120_000),
                 stream("gripper", u64::from(u32::MAX) * 4),
@@ -1313,7 +1321,7 @@ mod tests {
         let reader = writer.reader().unwrap();
         let listed = |accepted| {
             reader
-                .list(10, accepted, None, false)
+                .list(10, accepted, None, (false, None))
                 .unwrap()
                 .into_iter()
                 .map(|listed| (listed.episode.id, listed.accepted))
@@ -1458,7 +1466,7 @@ mod tests {
         let reader = writer.reader().unwrap();
         let listed = |in_bin| {
             reader
-                .list(10, None, None, in_bin)
+                .list(10, None, None, (in_bin, None))
                 .unwrap()
                 .into_iter()
                 .map(|listed| listed.episode.id)
@@ -1521,7 +1529,7 @@ mod tests {
         let reader = writer.reader().unwrap();
         let listed = |event| {
             reader
-                .list(10, None, event, false)
+                .list(10, None, event, (false, None))
                 .unwrap()
                 .into_iter()
                 .map(|listed| (listed.episode.id, listed.events))

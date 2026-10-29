@@ -125,6 +125,10 @@ than it knows treats the file as unreadable rather than guess.
         "type": "string"
       }
     },
+    "simulated": {
+      "description": "Whether it was recorded from a simulation: its package gives a\nfield the role `time.simulated`. Absent for a real robot's.",
+      "type": "boolean"
+    },
     "started_utc_ns": {
       "description": "When its first message was received, its pre-roll's if it has one,\nor when recording began if that was earlier: the receive clock\nmapped to UTC, in nanoseconds since the Unix epoch.",
       "type": "integer",
