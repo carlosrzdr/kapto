@@ -9,6 +9,8 @@ const CASE = process.env.KAPTO_ROBOT_CASE ?? "broken";
 const CODE: Record<string, string> = {
   broken: "robot.urdf_invalid",
   "without-ros2": "transport.ros2.not_built",
+  // `kapto package preview` of a package that can't be loaded.
+  "preview-broken": "robot.urdf_invalid",
 };
 
 test(`the robot's report in place of the live view (${CASE})`, async ({ page }) => {

@@ -64,4 +64,14 @@ describe("CaptureState", () => {
     rerender({ status: status("e2"), unreachable: false });
     expect(screen.queryByText("· finalising the last episode")).toBeNull();
   });
+
+  it("says a preview of a package, and the joint moving, rather than live", () => {
+    const previewing = (moving: string | null): Status => ({ ...status(null), preview: { package: "arm7", moving } });
+    const { rerender } = render(CaptureState, { status: previewing("joint_2"), unreachable: false });
+    expect(screen.getByText("Preview of arm7 · moving joint_2")).toBeTruthy();
+    expect(screen.queryByText(/Live, not recording/)).toBeNull();
+    // A robot with no moving joint: only what is previewed.
+    rerender({ status: previewing(null), unreachable: false });
+    expect(screen.getByText("Preview of arm7")).toBeTruthy();
+  });
 });

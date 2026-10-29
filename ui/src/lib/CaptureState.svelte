@@ -29,6 +29,11 @@
     {unreachable ? "" : "Connecting…"}
   {:else if recording}
     Recording · {duration(status.capture.seconds)}
+  {:else if status.preview && !replaying}
+    <!-- What is previewed and what moves, nothing being received. -->
+    <span class="preview">
+      Preview of {status.preview.package}{status.preview.moving ? ` · moving ${status.preview.moving}` : ""}
+    </span>
   {:else if !replaying}
     Live, not recording
   {/if}

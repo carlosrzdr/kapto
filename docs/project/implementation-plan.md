@@ -681,7 +681,6 @@ V4L2 (M15-01) move here rather than waiting for Phase B.
 
 | PR | Delivers | Tests | You check |
 |---|---|---|---|
-| M8-02c `feat(ui): the preview's header` | The page's header naming the preview and the joint moving in place of Record and the session pickers; streams nothing sends shown waiting | Playwright against `kapto package preview arm7`, and a package that can't be loaded; screenshots | What someone sees previewing their package |
 | M8-02d `docs(guides): lint and preview a package` | Using `kapto package lint` as a CI gate in a robot-packages repo, and `kapto package preview` before the robot runs | Code blocks run | The guide's steps |
 | M8-05 `test(e2e): third-party urdf over udp` | `docker run -v ./robot:/robot -e KAPTO_URDF=…` with a third-party URDF and loadgen mapped to it | E2E | Exit: MVP demo both ways |
 

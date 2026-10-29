@@ -86,6 +86,12 @@ fn run(flags: &SettingFlags, package: &str) -> Result<bool, Vec<KaptoError>> {
         ]
     })?;
     let moving = Arc::new(RwLock::new(None));
+    let id = files
+        .as_ref()
+        .and_then(|files| crate::record::loaded_package(&files.streams))
+        .map(|loaded| loaded.manifest.id);
+    // Named by its ID once loaded, whether given by ID or by folder.
+    let shown = id.clone().unwrap_or_else(|| package.to_owned());
     let state = ApiState {
         processes: Arc::new(Processes::new("preview", &[])),
         robot,
@@ -93,10 +99,7 @@ fn run(flags: &SettingFlags, package: &str) -> Result<bool, Vec<KaptoError>> {
         layouts,
         settings: Arc::new(crate::config::overview(&file, &deployment)),
         config_folder,
-        package: files
-            .as_ref()
-            .and_then(|files| crate::record::loaded_package(&files.streams))
-            .map(|loaded| loaded.manifest.id),
+        package: id,
         bind: deployment.server_bind.value,
         control_socket: scratch.0.join("capture.sock"),
         data_dir: scratch.0.clone(),
@@ -107,7 +110,7 @@ fn run(flags: &SettingFlags, package: &str) -> Result<bool, Vec<KaptoError>> {
         disk_limits: disk_limits(&deployment),
         destinations: Vec::new(),
         preview: Some(Preview {
-            package: package.to_owned(),
+            package: shown.clone(),
             moving: Arc::clone(&moving),
         }),
     };
@@ -132,7 +135,7 @@ fn run(flags: &SettingFlags, package: &str) -> Result<bool, Vec<KaptoError>> {
         deployment.server_bind.value.to_string()
     };
     say!(
-        "Previewing {package}: http://{host}:{}  Ctrl-C stops.",
+        "Previewing {shown}: http://{host}:{}  Ctrl-C stops.",
         deployment.server_port.value
     );
     while !shutdown.load(Ordering::Relaxed) && !api.is_finished() {

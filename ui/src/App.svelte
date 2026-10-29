@@ -263,7 +263,7 @@
       keysShown = !keysShown;
     } else if (key === "escape" && keysShown) {
       keysShown = false;
-    } else if (key === "r" && status !== null && !busy && !preflightRunning) {
+    } else if (key === "r" && status !== null && !status.preview && !busy && !preflightRunning) {
       event.preventDefault();
       void act(recording ? stopEpisode : () => startEpisode(choice));
     } else if (key === "p" && !narrow) {
@@ -787,14 +787,17 @@
       replay={replay ? { label: replayLabel, shown: replaying !== null } : null}
       onlive={backToLive}
     />
-    <SessionPicker
-      {profiles}
-      {tasks}
-      {choice}
-      disabled={recording || busy}
-      onchange={choose}
-      onopen={() => void refreshSessions()}
-    />
+    <!-- A preview records nothing: no session to choose, nothing to record. -->
+    {#if !status?.preview}
+      <SessionPicker
+        {profiles}
+        {tasks}
+        {choice}
+        disabled={recording || busy}
+        onchange={choose}
+        onopen={() => void refreshSessions()}
+      />
+    {/if}
     <Popover.Root bind:open={keysShown}>
       <Popover.Trigger class="keys-toggle" title="The keys for what you do most (?)"
         ><Icon name="keyboard" /> Keys</Popover.Trigger
@@ -826,19 +829,21 @@
       </Popover.Portal>
     </Popover.Root>
     <HealthChip health={healthNow} onopen={() => void showProblem(healthNow.target)} />
-    <RecordButton
-      {recording}
-      {busy}
-      held={robotErrors.length > 0
-        ? "The robot can't be served, so nothing can be recorded: its report says why"
-        : status === null
-          ? "Kapto can't reach the capture process, so nothing can be recorded"
-          : preflightRunning
-            ? "Pre-flight is running; recording can start once it ends"
-            : null}
-      onstart={() => act(() => startEpisode(choice))}
-      onstop={() => act(stopEpisode)}
-    />
+    {#if !status?.preview}
+      <RecordButton
+        {recording}
+        {busy}
+        held={robotErrors.length > 0
+          ? "The robot can't be served, so nothing can be recorded: its report says why"
+          : status === null
+            ? "Kapto can't reach the capture process, so nothing can be recorded"
+            : preflightRunning
+              ? "Pre-flight is running; recording can start once it ends"
+              : null}
+        onstart={() => act(() => startEpisode(choice))}
+        onstop={() => act(stopEpisode)}
+      />
+    {/if}
   </header>
 
   {#if refused}

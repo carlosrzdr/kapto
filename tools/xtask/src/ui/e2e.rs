@@ -50,6 +50,9 @@ impl Run {
     }
 }
 
+/// The spec run against `kapto package preview` of the sample arm.
+const PREVIEW_SPEC: &str = "preview.spec.ts";
+
 /// The spec run against `kapto serve` with a robot it can't serve, once
 /// for each of [`UNSERVABLE`], after the demo's two steps.
 const ROBOT_INVALID_SPEC: &str = "robot-invalid.spec.ts";
@@ -133,9 +136,14 @@ fn against_demo(
     let folder = std::env::temp_dir().join(format!("kapto-e2e-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     let config = sample_config(&folder)?;
-    // Asked for by name: only that step, against serve.
-    if arguments.first().map(String::as_str) == Some(ROBOT_INVALID_SPEC) {
-        let result = unservable(root, &folder, &config, screenshots);
+    // Asked for by name: only that step, against serve or the preview.
+    let named = arguments.first().map(String::as_str);
+    if named == Some(ROBOT_INVALID_SPEC) || named == Some(PREVIEW_SPEC) {
+        let result = if named == Some(PREVIEW_SPEC) {
+            previewed(root, &folder, &config, screenshots)
+        } else {
+            unservable(root, &folder, &config, screenshots)
+        };
         let _ = std::fs::remove_dir_all(&folder);
         return result;
     }
@@ -162,7 +170,9 @@ fn against_demo(
         playwright(root, &kapto.url, without_capture, &docker_args(screenshots))
     })();
     kapto.stop();
-    let result = result.and_then(|()| unservable(root, &folder, &config, screenshots));
+    let result = result
+        .and_then(|()| unservable(root, &folder, &config, screenshots))
+        .and_then(|()| previewed(root, &folder, &config, screenshots));
     let _ = std::fs::remove_dir_all(&folder);
     result
 }
@@ -276,6 +286,50 @@ fn demo(binary: &Path, folder: &Path, config: &Path, port: u16) -> Result<Comman
     Ok(demo)
 }
 
+/// Runs [`PREVIEW_SPEC`] against `kapto package preview` of the sample arm,
+/// then [`ROBOT_INVALID_SPEC`] against a preview of a package that can't
+/// be loaded, which shows its report as serve does.
+fn previewed(
+    root: &Path,
+    folder: &Path,
+    config: &Path,
+    screenshots: Option<&Path>,
+) -> Result<(), String> {
+    let broken = folder.join("preview-broken/broken");
+    let copied = std::fs::create_dir_all(broken.join("urdf")).and_then(|()| {
+        for file in ["package.toml", "streams.toml", "mapping.toml"] {
+            std::fs::copy(root.join("packages/arm7").join(file), broken.join(file))?;
+        }
+        std::fs::write(broken.join("urdf/arm7.urdf"), UNSERVABLE[0].1)
+    });
+    copied.map_err(|error| format!("can't make a broken package: {error}"))?;
+    let runs = [
+        (root.join("packages/arm7"), PREVIEW_SPEC, None),
+        (broken, ROBOT_INVALID_SPEC, Some("preview-broken")),
+    ];
+    for (package, spec, case) in runs {
+        eprintln!("Previewing {}", package.display());
+        let port = free_tcp_port()?;
+        let mut preview = Command::new(root.join("target/debug/kapto"));
+        preview
+            .args(["package", "preview"])
+            .arg(&package)
+            .args(["--port", &port.to_string()])
+            .args(["--viewer-stream-port", &free_tcp_port()?.to_string()])
+            .arg("--config")
+            .arg(config);
+        let mut kapto = Kapto::start(preview, port)?;
+        let mut args = docker_args(screenshots);
+        if let Some(case) = case {
+            args.extend(["-e".to_owned(), format!("KAPTO_ROBOT_CASE={case}")]);
+        }
+        let result = playwright(root, &kapto.url, spec, &args);
+        kapto.stop();
+        result?;
+    }
+    Ok(())
+}
+
 /// Kapto running for the flows: the demo, or serve with a robot it can't
 /// serve, which starts no capture process.
 struct Kapto {
@@ -329,7 +383,7 @@ impl Kapto {
             {
                 kapto.capture = pid.parse().ok();
             }
-            if line.starts_with("Kapto is running: ") {
+            if line.starts_with("Kapto is running: ") || line.starts_with("Previewing ") {
                 break;
             }
         }
