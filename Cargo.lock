@@ -1835,9 +1835,11 @@ dependencies = [
  "futures",
  "jpeg-decoder",
  "jpeg-encoder",
+ "kapto-core",
  "proptest",
  "r2r",
  "socket2",
+ "toml_edit",
 ]
 
 [[package]]

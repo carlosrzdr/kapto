@@ -10,6 +10,10 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+# A stream's name, checked as Kapto checks it; the recording's clock.
+kapto-core.workspace = true
+# The robot file.
+toml_edit.workspace = true
 # The synthetic camera's JPEG frames.
 jpeg-encoder.workspace = true
 # Publishing on ROS 2 topics, serialised by ROS 2 itself; needs a ROS 2

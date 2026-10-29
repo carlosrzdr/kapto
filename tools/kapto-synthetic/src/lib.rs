@@ -15,6 +15,7 @@ pub mod faults;
 pub mod output;
 pub mod pacing;
 pub mod payload;
+pub mod robot;
 #[cfg(feature = "ros2")]
 mod ros2;
 

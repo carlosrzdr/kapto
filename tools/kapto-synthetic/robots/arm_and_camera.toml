@@ -1,0 +1,17 @@
+# A robot for `kapto-synthetic --record <folder> --duration 60 --robot
+# robots/arm_and_camera.toml`: the sample arm's joints at 500 Hz, its slower
+# gripper sensor at 100 Hz (the same message, as a second stream), and a
+# camera's JPEG frames at 30 fps.
+
+[streams.arm_joints]
+kind = "arm"
+rate_hz = 500
+
+[streams.arm_slow]
+kind = "arm"
+rate_hz = 100
+
+[streams.camera]
+kind = "camera"
+rate_hz = 30
+size = "640x480"
