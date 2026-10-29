@@ -101,6 +101,46 @@ fn an_unknown_package_and_a_broken_one_are_reported_with_their_cause() {
 }
 
 #[test]
+fn a_ros_description_folder_is_listed_beside_the_packages_by_the_name_it_is_served_by() {
+    let packages = Packages::new("descriptions");
+    add_arm7(&packages, "arm7");
+    let description = packages.0.join("arm_description");
+    std::fs::create_dir_all(description.join("urdf")).unwrap();
+    std::fs::copy(
+        packages.0.join("arm7/urdf/arm7.urdf"),
+        description.join("urdf/arm.urdf"),
+    )
+    .unwrap();
+    let output = kapto(&packages.0, &["package", "list"]);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    let listed = text(&output.stdout);
+    assert!(listed.starts_with("ID "), "the packages first: {listed}");
+    assert!(
+        listed.contains("ROS descriptions, made into a package when served"),
+        "{listed}"
+    );
+    assert!(
+        listed.contains("  arm_description  ") && listed.contains("urdf/arm.urdf"),
+        "{listed}"
+    );
+    // A folder holding only a description is listed, not called empty.
+    let only = Packages::new("description-only");
+    std::fs::create_dir_all(only.0.join("arm_description/urdf")).unwrap();
+    std::fs::copy(
+        packages.0.join("arm7/urdf/arm7.urdf"),
+        only.0.join("arm_description/urdf/arm.urdf"),
+    )
+    .unwrap();
+    let output = kapto(&only.0, &["package", "list"]);
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(
+        text(&output.stdout).starts_with("ROS descriptions"),
+        "no empty table first: {}",
+        text(&output.stdout)
+    );
+}
+
+#[test]
 fn lint_fails_on_errors_but_not_on_warnings_and_reports_json_for_tools() {
     let packages = Packages::new("lint");
     let folder = add_arm7(&packages, "arm7");

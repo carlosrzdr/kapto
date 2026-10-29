@@ -89,13 +89,15 @@ pub(crate) fn package(flags: &SettingFlags, command: &PackageCommand) -> ExitCod
     }
 }
 
-/// Lists every package found; any that couldn't be loaded are reported
-/// after, and fail the command.
+/// Lists every package found, then every ROS description folder, which
+/// serve makes into a package; any package that couldn't be loaded is
+/// reported after, and fails the command.
 fn list(flags: &SettingFlags) -> Result<(), Vec<KaptoError>> {
     let (_, deployment) = crate::config::load(flags)?;
     let folder = &deployment.packages_dir.value;
     let (packages, errors) = discover(folder);
-    if packages.is_empty() && errors.is_empty() {
+    let descriptions = Description::all(folder);
+    if packages.is_empty() && errors.is_empty() && descriptions.is_empty() {
         outln!("No robot packages in {}.", folder.display());
         return Ok(());
     }
@@ -120,7 +122,8 @@ fn list(flags: &SettingFlags) -> Result<(), Vec<KaptoError>> {
                 .unwrap_or(0)
         })
         .collect();
-    for row in std::iter::once(&header).chain(&rows) {
+    let table = (!rows.is_empty()).then_some(&header);
+    for row in table.into_iter().chain(&rows) {
         outln!(
             "{:<w0$}  {:<w1$}  {:<w2$}  {}",
             row[0],
@@ -131,6 +134,20 @@ fn list(flags: &SettingFlags) -> Result<(), Vec<KaptoError>> {
             w1 = widths[1],
             w2 = widths[2]
         );
+    }
+    if !descriptions.is_empty() {
+        if table.is_some() {
+            outln!();
+        }
+        outln!("ROS descriptions, made into a package when served (`--package <name>`):");
+        for description in &descriptions {
+            let name = description
+                .folder
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            outln!("  {name}  {}", description.urdf.display());
+        }
     }
     if errors.is_empty() {
         Ok(())

@@ -319,7 +319,8 @@ A robot is described by a **robot package**: a folder with a
 meshes, `streams.toml` and `mapping.toml`. `kapto-robot` loads packages
 from the folders of `paths.packages`, and identifies a version of each by
 a SHA-256 over all its files, in a form `sha256sum` can check
-(`kapto package list`, `kapto package show`; see the
+(`kapto package list`, which also names the ROS description folders
+serve makes into packages, and `kapto package show`; see the
 [package format](../reference/package.md)). `kapto package lint` loads a
 package the way Kapto does to run it and reports every problem at once,
 each with its cause code, file and line, and what to do: errors that stop
