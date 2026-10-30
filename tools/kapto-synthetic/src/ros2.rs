@@ -26,12 +26,8 @@ use r2r::builtin_interfaces::msg::Time;
 use r2r::sensor_msgs::msg::{CompressedImage, Image, JointState};
 use r2r::{Context, Node, Publisher, QosProfile};
 
+use crate::joint_state::JOINT_NAMES;
 use crate::payload::{JOINTS, Sample};
-
-/// The sample arm's joint names, in the order of a message's positions.
-const JOINT_NAMES: [&str; JOINTS + 1] = [
-    "joint_1", "joint_2", "joint_3", "joint_4", "joint_5", "joint_6", "joint_7", "gripper",
-];
 
 /// How many messages each topic keeps for a slow subscriber.
 const DEPTH: usize = 1000;

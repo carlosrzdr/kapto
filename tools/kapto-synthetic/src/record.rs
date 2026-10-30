@@ -23,11 +23,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use kapto_capture::layout::stored_schema;
 use kapto_capture::{Batch, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_config::carried::{carried_file, first};
-use kapto_config::{PACKAGE_FILE, QA_FILE, parse_streams};
+use kapto_config::{PACKAGE_FILE, QA_FILE, parse_streams_with};
 use kapto_core::{ClockMap, ClockSample, KaptoError, RecvTime};
 
 use crate::camera::Frames;
 use crate::clock;
+use crate::joint_state::{JOINT_NAMES, JointState};
 use crate::payload::{SIZE, Sample, gripper_at, joints_at};
 use crate::robot::{Kind, Robot, RobotStream};
 
@@ -43,6 +44,23 @@ const ARM7_PACKAGE: &str = include_str!("../../../packages/arm7/package.toml");
 const ARM7_URDF: &str = include_str!("../../../packages/arm7/urdf/arm7.urdf");
 const ARM7_MAPPING: &str = include_str!("../../../packages/arm7/mapping.toml");
 const ARM7_QA: &str = include_str!("../../../packages/arm7/qa.toml");
+/// The sample arm as a ROS 2 robot declares its stream, and the `.msg`
+/// files its type is put together from, by where a package keeps them.
+const ARM7_ROS2_STREAMS: &str = include_str!("../../../packages/arm7_ros2/streams.toml");
+const MSG_FILES: [(&str, &str); 3] = [
+    (
+        "msg/sensor_msgs/msg/JointState.msg",
+        include_str!("../../../packages/arm7_ros2/msg/sensor_msgs/msg/JointState.msg"),
+    ),
+    (
+        "msg/std_msgs/msg/Header.msg",
+        include_str!("../../../packages/arm7_ros2/msg/std_msgs/msg/Header.msg"),
+    ),
+    (
+        "msg/builtin_interfaces/msg/Time.msg",
+        include_str!("../../../packages/arm7_ros2/msg/builtin_interfaces/msg/Time.msg"),
+    ),
+];
 
 /// What [`record`] wrote.
 #[derive(Clone, Debug)]
@@ -78,6 +96,7 @@ impl Sending<'_> {
         match (&self.frames, self.stream.kind) {
             (Some(frames), _) => frames.largest() + 4,
             (None, Kind::Clock(_)) => clock::SIZE,
+            (None, Kind::JointState) => joint_state_size(),
             (None, _) => SIZE,
         }
     }
@@ -96,11 +115,16 @@ pub fn record(robot: &Robot, folder: &Path, duration: Duration) -> Result<Record
     let mut sending = sending(robot)?;
     let path = folder.join(RECORDING_FILE);
     let declarations = streams_toml(&sending);
-    let declared = parse_streams(&carried_file(
-        &path,
-        "streams.toml",
-        declarations.as_bytes(),
-    ))
+    let declared = parse_streams_with(
+        &carried_file(&path, "streams.toml", declarations.as_bytes()),
+        &mut |package, type_name| {
+            let wanted = format!("msg/{package}/msg/{type_name}.msg");
+            MSG_FILES
+                .iter()
+                .find(|(path, _)| *path == wanted)
+                .map(|(_, text)| (*text).to_owned())
+        },
+    )
     .map_err(|errors| first(errors).to_string())?;
     std::fs::create_dir_all(folder)
         .map_err(|error| format!("can't make {}: {error}", folder.display()))?;
@@ -179,6 +203,9 @@ fn written(
                 message.extend_from_slice(frame);
             } else if let Kind::Clock(clock) = one.stream.kind {
                 message.extend_from_slice(&clock.message(seconds));
+            } else if one.stream.kind == Kind::JointState {
+                let source_ns = start_utc_ns.unsigned_abs() + due;
+                joint_state(one.nth, seconds, source_ns, &mut message);
             } else {
                 let mut arm = [0_u8; SIZE];
                 Sample {
@@ -210,7 +237,7 @@ fn sending(robot: &Robot) -> Result<Vec<Sending<'_>>, String> {
         .iter()
         .map(|stream| {
             let (nth, frames) = match stream.kind {
-                Kind::Arm => (&mut arms, None),
+                Kind::Arm | Kind::JointState => (&mut arms, None),
                 Kind::Clock(_) => (&mut clocks, None),
                 Kind::Camera { width, height, raw } => {
                     let frames = if raw {
@@ -244,6 +271,9 @@ fn streams_toml(sending: &[Sending<'_>]) -> String {
     let arm = ARM7_STREAMS
         .find("[streams.arm_joints]")
         .map_or(ARM7_STREAMS, |at| &ARM7_STREAMS[at..]);
+    let ros2_arm = ARM7_ROS2_STREAMS
+        .find("[streams.arm_joints]")
+        .map_or(ARM7_ROS2_STREAMS, |at| &ARM7_ROS2_STREAMS[at..]);
     let mut text =
         String::from("# Written by kapto-synthetic: the streams this recording holds.\n");
     for (one, port) in sending.iter().zip(9000_u32..) {
@@ -273,6 +303,20 @@ fn streams_toml(sending: &[Sending<'_>]) -> String {
                     one.largest()
                 );
             }
+            Kind::JointState => {
+                let topic = if one.nth == 0 {
+                    "/joint_states".to_owned()
+                } else {
+                    format!("/joint_states_{}", one.nth)
+                };
+                text.push('\n');
+                text.push_str(
+                    &ros2_arm
+                        .replace("streams.arm_joints", &format!("streams.{id}"))
+                        .replace("rate_hz = 2000", &format!("rate_hz = {rate_hz}"))
+                        .replace("\"/joint_states\"", &format!("\"{topic}\"")),
+                );
+            }
             Kind::Clock(_) => {
                 _ = write!(
                     text,
@@ -288,19 +332,18 @@ fn streams_toml(sending: &[Sending<'_>]) -> String {
 }
 
 /// The files of the robot package the recording carries, each with its
-/// media type, as a recording
+/// media type (a ROS 2 stream's `.msg` files among them), as a recording
 /// carries its package's, but its meshes: the sample arm's description,
 /// its quality checks, `declarations` as its streams, and a mapping that
-/// drives the arm by a stream named `arm_joints` if the robot has one, as
+/// drives the arm by a stream named `arm_joints` if the robot has one (the
+/// arm's message or its ROS 2 `JointState`, whose fields are named alike), as
 /// `packages/arm7` does, and gives a clock the role `time.simulated`, so
 /// what reads the recording follows the simulation's time.
 fn package(robot: &Robot, declarations: &str) -> Vec<(&'static str, &'static str, String)> {
     let mut mapping = String::new();
-    if robot
-        .streams
-        .iter()
-        .any(|stream| stream.id == "arm_joints" && stream.kind == Kind::Arm)
-    {
+    if robot.streams.iter().any(|stream| {
+        stream.id == "arm_joints" && matches!(stream.kind, Kind::Arm | Kind::JointState)
+    }) {
         mapping.push_str(ARM7_MAPPING);
     }
     if let Some(clock) = robot
@@ -314,13 +357,56 @@ fn package(robot: &Robot, declarations: &str) -> Vec<(&'static str, &'static str
         _ = writeln!(mapping, "\"time.simulated\" = \"{}.time\"", clock.id);
     }
     let toml = "application/toml";
-    vec![
+    let mut files = vec![
         (PACKAGE_FILE, toml, ARM7_PACKAGE.to_owned()),
         ("urdf/arm7.urdf", "application/xml", ARM7_URDF.to_owned()),
         (QA_FILE, toml, ARM7_QA.to_owned()),
         ("streams.toml", toml, declarations.to_owned()),
         ("mapping.toml", toml, mapping),
-    ]
+    ];
+    // A ROS 2 stream's type, put together from its `.msg` files.
+    if robot
+        .streams
+        .iter()
+        .any(|stream| stream.kind == Kind::JointState)
+    {
+        files.extend(
+            MSG_FILES
+                .iter()
+                .map(|(path, text)| (*path, "text/plain", (*text).to_owned())),
+        );
+    }
+    files
+}
+
+/// The ROS 2 `JointState` stream `nth` sends `seconds` into the episode,
+/// stamped `source_ns` (UTC nanoseconds), into `out`: the arm's joints then
+/// its gripper, as `packages/arm7_ros2` maps them.
+fn joint_state(nth: u16, seconds: f64, source_ns: u64, out: &mut Vec<u8>) {
+    let joints = joints_at(nth, seconds);
+    let mut position = [0.0; JOINT_NAMES.len()];
+    position[..joints.len()].copy_from_slice(&joints);
+    position[joints.len()] = gripper_at(nth, seconds);
+    let stamp = (
+        i32::try_from(source_ns / 1_000_000_000).unwrap_or(i32::MAX),
+        u32::try_from(source_ns % 1_000_000_000).unwrap_or(0),
+    );
+    JointState {
+        stamp,
+        frame_id: "",
+        name: &JOINT_NAMES,
+        position: &position,
+        velocity: &[],
+        effort: &[],
+    }
+    .encode(out);
+}
+
+/// A `JointState`'s size, the same for every one the arm sends.
+fn joint_state_size() -> usize {
+    let mut message = Vec::new();
+    joint_state(0, 0.0, 0, &mut message);
+    message.len()
 }
 
 #[cfg(test)]

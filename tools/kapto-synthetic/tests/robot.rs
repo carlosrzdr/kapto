@@ -47,7 +47,7 @@ fn a_wrong_robot_file_is_refused_saying_what_is_wrong() {
         ("[streams.arm]\nkind = \"arm\"\n", "needs `rate_hz`"),
         (
             "[streams.arm]\nkind = \"leg\"\nrate_hz = 100\n",
-            "\"arm\", \"camera\" or \"clock\"",
+            "\"arm\", \"joint_state\", \"camera\" or \"clock\"",
         ),
         (
             "[streams.arm]\nkind = \"arm\"\nrate_hz = 0\n",

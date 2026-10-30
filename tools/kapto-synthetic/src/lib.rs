@@ -17,6 +17,7 @@
 pub mod camera;
 pub mod clock;
 pub mod faults;
+pub mod joint_state;
 pub mod output;
 pub mod pacing;
 pub mod payload;

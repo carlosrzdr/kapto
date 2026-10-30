@@ -264,3 +264,68 @@ fn a_simulations_clock_is_recorded_with_its_role_and_reads_back_as_it_ran() {
     assert!((run - 3_995_000_000).abs() <= 5_000_000, "{run}");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_ros_2_robots_joint_states_are_recorded_as_cdr_and_decode_as_kapto_decodes_them() {
+    let folder = scratch("joint-state");
+    let robot = Robot::parse(
+        "[streams.arm_joints]\nkind = \"joint_state\"\nrate_hz = 100\n\n\
+         [streams.second_arm]\nkind = \"joint_state\"\nrate_hz = 50\n",
+    )
+    .unwrap();
+    let recorded = record(&robot, &folder, Duration::from_secs(2)).unwrap();
+    let start = read_start(&recorded.path).unwrap();
+    let manifest = carried_manifest(&start.attachments, &recorded.path).unwrap();
+    // The type is put together from the `.msg` files the recording carries.
+    let declared = carried_streams(&start.attachments, &recorded.path, manifest.as_ref()).unwrap();
+    let topics: Vec<_> = declared
+        .iter()
+        .map(|stream| stream.ros2.as_ref().unwrap().topic.clone())
+        .collect();
+    assert_eq!(topics, ["/joint_states", "/joint_states_1"]);
+    let stored = stored_streams(&recorded.path).unwrap();
+    assert_eq!(
+        declared[0].decoder, stored[0].decoder,
+        "the stored layout is the declared one"
+    );
+    let mapping = String::from_utf8(start.attachments["mapping.toml"].clone()).unwrap();
+    assert!(
+        mapping.contains("joint_1 = \"arm_joints.joint_positions[0]\""),
+        "{mapping}"
+    );
+
+    let decoders: BTreeMap<String, _> = declared
+        .iter()
+        .map(|stream| {
+            let decoder = stream
+                .decoder
+                .as_ref()
+                .unwrap()
+                .compile(stream.largest_message())
+                .unwrap();
+            (stream.id.to_string(), decoder)
+        })
+        .collect();
+    let mut count = 0;
+    read_recording(&recorded.path, |channel, message| {
+        let decoder = &decoders[&channel.topic];
+        let mut values = vec![Value::default(); decoder.value_count()];
+        decoder.decode(message.data, &mut values).unwrap();
+        let into_s = (message.log_time as i64 - recorded.start_utc_ns) as f64 / 1e9;
+        let nth = u16::from(channel.topic == "second_arm");
+        for (joint, expected) in joints_at(nth, into_s).iter().enumerate() {
+            assert_eq!(
+                values[joint],
+                Value::Float(*expected),
+                "{} joint {joint}",
+                channel.topic
+            );
+        }
+        assert_eq!(values[7], Value::Float(gripper_at(nth, into_s)));
+        count += 1;
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    assert_eq!(count, 2 * (100 + 50));
+    let _ = std::fs::remove_dir_all(&folder);
+}

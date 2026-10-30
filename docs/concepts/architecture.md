@@ -405,9 +405,10 @@ straight to a recording with Kapto's own writer, as fast as the disk
 takes it: only `recording.mcap`, not the rest of an episode's folder,
 carrying the sample arm's package with the streams' declarations, so it
 can be decoded and replayed on its own; with `--robot <file>`, a robot
-file gives each stream its own kind (the arm, a camera, or a simulation's
-clock that runs at its own speed, pauses and resets, given the role
-`time.simulated`) and rate (`tools/kapto-synthetic/robots/` has some), for
+file gives each stream its own kind (the arm, the arm as a ROS 2 robot's
+`JointState` in CDR, its type's `.msg` files carried, a camera, or a
+simulation's clock that runs at its own speed, pauses and resets, given
+the role `time.simulated`) and rate (`tools/kapto-synthetic/robots/` has some), for
 tests and benchmarks of what reads recordings. `packages/arm7` is the
 robot those joint positions belong to: a seven-joint arm described in URDF,
 with a `streams.toml` that declares the synthetic robot's stream and its

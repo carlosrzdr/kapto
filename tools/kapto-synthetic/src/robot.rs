@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The robot an episode is recorded from ([`crate::record`]): its streams,
-//! each the sample arm's message ([`crate::payload`]), a camera's frames
+//! each the sample arm's message ([`crate::payload`]) or the same as a ROS
+//! 2 robot's `JointState` ([`crate::joint_state`]), a camera's frames
 //! ([`crate::camera`]) or a simulation's clock ([`crate::clock`]), each at
 //! its own rate. Described by the command's flags ([`Robot::of`]) or by a
 //! robot file ([`Robot::parse`]):
@@ -9,6 +10,10 @@
 //! ```toml
 //! [streams.arm_joints]
 //! kind = "arm"
+//! rate_hz = 500
+//!
+//! [streams.joint_states]
+//! kind = "joint_state"
 //! rate_hz = 500
 //!
 //! [streams.camera]
@@ -52,6 +57,9 @@ pub enum Kind {
     },
     /// A simulation's clock.
     Clock(Clock),
+    /// The sample arm as a ROS 2 robot publishes it: a
+    /// `sensor_msgs/msg/JointState` in CDR.
+    JointState,
 }
 
 /// One of the robot's streams.
@@ -184,6 +192,7 @@ fn stream(id: &str, table: &dyn TableLike) -> Result<RobotStream, String> {
     };
     let (kind, keys): (Kind, &[&str]) = match table.get("kind").and_then(Item::as_str) {
         Some("arm") => (Kind::Arm, &["kind", "rate_hz"]),
+        Some("joint_state") => (Kind::JointState, &["kind", "rate_hz"]),
         Some("camera") => {
             let size = table
                 .get("size")
@@ -245,7 +254,7 @@ fn stream(id: &str, table: &dyn TableLike) -> Result<RobotStream, String> {
         }
         _ => {
             return Err(format!(
-                "`streams.{id}` needs `kind`, \"arm\", \"camera\" or \"clock\""
+                "`streams.{id}` needs `kind`, \"arm\", \"joint_state\", \"camera\" or \"clock\""
             ));
         }
     };
