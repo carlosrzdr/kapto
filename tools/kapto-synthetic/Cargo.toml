@@ -1,6 +1,6 @@
 [package]
 name = "kapto-synthetic"
-description = "A synthetic robot that sends UDP, TCP or ROS 2 streams at a fixed rate, for Kapto's demo, tests and benchmarks."
+description = "A synthetic robot that sends UDP, TCP or ROS 2 streams at a fixed rate, or writes its episodes straight to a recording, for Kapto's demo, tests and benchmarks."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,10 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+# Episodes written straight to a recording with Kapto's own writer.
+kapto-capture.workspace = true
+# The declarations a recording carries, checked as Kapto reads them.
+kapto-config.workspace = true
 # A stream's name, checked as Kapto checks it; the recording's clock.
 kapto-core.workspace = true
 # The robot file.
@@ -21,6 +25,9 @@ jpeg-encoder.workspace = true
 r2r = { workspace = true, optional = true }
 
 [dev-dependencies]
+# Reading a written episode back as Kapto replays it: its messages and
+# camera frames decoded.
+kapto-decode.workspace = true
 # Reading the ROS 2 topics back in the ROS 2 test, as r2r hands them over.
 futures.workspace = true
 # Each frame read back by a decoder of its own.

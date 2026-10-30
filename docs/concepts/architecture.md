@@ -399,7 +399,14 @@ second of JPEG frames of a moving picture, encoded once and played in a
 loop, each frame a message over TCP or a `sensor_msgs/msg/CompressedImage`
 on `/camera/image_raw/compressed` over ROS 2; with `--raw` too, the same
 pictures' pixels in `rgb8`, uncompressed, a `sensor_msgs/msg/Image` on
-`/camera/image_raw` over ROS 2. `packages/arm7` is the
+`/camera/image_raw` over ROS 2. With `--record <folder>` it sends
+nothing: it writes an episode of those streams, `--duration` long,
+straight to a recording with Kapto's own writer, as fast as the disk
+takes it: only `recording.mcap`, not the rest of an episode's folder,
+carrying the streams' declarations so it can be decoded on its own; with
+`--robot <file>`, a robot file gives each stream its own kind (the arm or
+a camera) and rate (`tools/kapto-synthetic/robots/` has one), for tests
+and benchmarks of what reads recordings. `packages/arm7` is the
 robot those joint positions belong to: a seven-joint arm described in URDF,
 with a `streams.toml` that declares the synthetic robot's stream and its
 message layout. `packages/arm7_ros2` is the same arm as a ROS 2 robot: its

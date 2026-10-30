@@ -9,12 +9,17 @@
 //! on its own topic ([`Config::stream_topic`]) instead, as `ros2` describes. Ticks follow absolute deadlines
 //! ([`pacing::Schedule`]), and the generator measures how late each tick
 //! started, so a benchmark can trust the load it was given.
+//!
+//! Or it writes an episode of the same streams straight to a recording,
+//! as fast as the disk takes it ([`record`]): each stream at its own rate,
+//! described in a robot file ([`robot`]).
 
 pub mod camera;
 pub mod faults;
 pub mod output;
 pub mod pacing;
 pub mod payload;
+pub mod record;
 pub mod robot;
 #[cfg(feature = "ros2")]
 mod ros2;

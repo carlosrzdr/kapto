@@ -79,7 +79,7 @@ command (benchmarks, golden files, the demo, serve, the load generator).
 | `crates/kapto-py` | Python bindings (`kapto` wheel) |
 | `crates/kapto-wasm` | Rust → WebAssembly logic shared with the UI |
 | `crates/kapto-testkit` | What the tests share; only ever a dev-dependency |
-| `tools/kapto-synthetic` | Synthetic robot: UDP, TCP or ROS 2 streams at a fixed rate |
+| `tools/kapto-synthetic` | Synthetic robot: UDP, TCP or ROS 2 streams at a fixed rate, or its episodes written straight to a recording |
 | `tools/xtask` | Developer automation |
 | `ui/` | Svelte + TypeScript web UI |
 | `packages/` | Sample robot packages (`arm7`, `arm7_ros2`, `arm7_isaac`) |

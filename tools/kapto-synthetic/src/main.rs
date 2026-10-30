@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `kapto-synthetic`: sends synthetic robot streams over UDP, TCP or ROS 2.
+//! `kapto-synthetic`: sends synthetic robot streams over UDP, TCP or ROS 2,
+//! or writes an episode of them straight to a recording.
 
 use std::net::{SocketAddr, ToSocketAddrs};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use clap::{Parser, ValueEnum};
+use kapto_synthetic::record::record;
+use kapto_synthetic::robot::{Robot, frame_size};
 use kapto_synthetic::{Config, Stats, Transport, run};
 
 /// Sends synthetic robot streams over UDP, TCP or ROS 2 at a fixed rate, and
-/// reports how accurately it kept to the schedule.
+/// reports how accurately it kept to the schedule; or, with --record,
+/// writes an episode of them straight to a recording.
 #[derive(Parser)]
 #[command(name = "kapto-synthetic", version)]
 struct Cli {
@@ -56,18 +61,26 @@ struct Cli {
     /// `/camera/image_raw`.
     #[arg(long)]
     raw: bool,
-}
-
-/// A frame size written `WIDTHxHEIGHT`.
-fn frame_size(text: &str) -> Result<(u16, u16), String> {
-    let (width, height) = text
-        .split_once('x')
-        .ok_or_else(|| format!("`{text}` isn't WIDTHxHEIGHT, e.g. 640x480"))?;
-    let side = |side: &str| {
-        side.parse::<u16>()
-            .map_err(|_| format!("`{side}` isn't a number of pixels from 1 to 65535"))
-    };
-    Ok((side(width)?, side(height)?))
+    /// Write an episode, --duration long, into this folder as
+    /// `recording.mcap` with Kapto's own writer, as fast as the disk takes
+    /// it, instead of sending: the streams of --robot, or of --streams,
+    /// --rate and --camera.
+    #[arg(
+        long,
+        value_name = "FOLDER",
+        conflicts_with_all = ["target", "transport", "wait_for_subscribers", "spin"]
+    )]
+    record: Option<PathBuf>,
+    /// With --record, the robot file describing its streams, each with its
+    /// own rate: `[streams.<name>]` tables with `kind` ("arm" or
+    /// "camera"), `rate_hz`, and for a camera `size` ("640x480") and `raw`.
+    #[arg(
+        long,
+        value_name = "FILE",
+        requires = "record",
+        conflicts_with_all = ["streams", "rate", "camera", "raw"]
+    )]
+    robot: Option<PathBuf>,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -103,6 +116,24 @@ fn main() -> ExitCode {
         eprintln!("--wait-for-subscribers must be a number of seconds, 0 or more");
         return ExitCode::FAILURE;
     };
+    if let Some(folder) = &cli.record {
+        if cli.raw && cli.camera.is_none() {
+            eprintln!("--raw needs --camera, the frames' size");
+            return ExitCode::FAILURE;
+        }
+        let flags = Config {
+            target: SocketAddr::from(([127, 0, 0, 1], 9000)),
+            streams: cli.streams,
+            rate_hz: cli.rate,
+            duration,
+            spin: Duration::ZERO,
+            transport: Transport::Udp,
+            wait_for_subscribers: None,
+            camera: cli.camera,
+            raw_camera: cli.raw,
+        };
+        return recorded(folder, cli.robot.as_ref(), &flags);
+    }
     let Some(target) = resolve(&cli.target) else {
         eprintln!(
             "--target {} isn't an address and port, or the name didn't resolve within {} s",
@@ -166,6 +197,47 @@ fn main() -> ExitCode {
         }
         Err(error) => {
             eprintln!("Can't open the {} output: {error}", config.transport.name());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Writes the episode `--record` asks for into `folder`: the robot of the
+/// file `robot`, or of `config`'s flags (only its streams, rate, duration
+/// and camera: nothing is sent).
+fn recorded(folder: &std::path::Path, robot: Option<&PathBuf>, config: &Config) -> ExitCode {
+    let Some(duration) = config.duration.filter(|duration| !duration.is_zero()) else {
+        eprintln!("--record needs --duration, how long the episode is, in seconds");
+        return ExitCode::FAILURE;
+    };
+    let robot = match robot {
+        Some(file) => match std::fs::read_to_string(file)
+            .map_err(|error| error.to_string())
+            .and_then(|text| Robot::parse(&text))
+        {
+            Ok(robot) => robot,
+            Err(problem) => {
+                eprintln!("{}: {problem}", file.display());
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Robot::of(config),
+    };
+    let started = Instant::now();
+    match record(&robot, folder, duration) {
+        Ok(recorded) => {
+            println!(
+                "Wrote {} messages of {} stream(s), {:.1} s of episode, to {} in {:.3} s",
+                recorded.messages,
+                robot.streams.len(),
+                duration.as_secs_f64(),
+                recorded.path.display(),
+                started.elapsed().as_secs_f64()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(problem) => {
+            eprintln!("{problem}");
             ExitCode::FAILURE
         }
     }
