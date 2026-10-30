@@ -72,8 +72,10 @@ struct Cli {
     )]
     record: Option<PathBuf>,
     /// With --record, the robot file describing its streams, each with its
-    /// own rate: `[streams.<name>]` tables with `kind` ("arm" or
-    /// "camera"), `rate_hz`, and for a camera `size` ("640x480") and `raw`.
+    /// own rate: `[streams.<name>]` tables with `kind` (`arm`,
+    /// `joint_state`, `camera` or `clock`) and `rate_hz`; for a camera
+    /// `size` ("640x480") and `raw`, for a clock `speed`, `pause_every_s`,
+    /// `pause_for_s` and `reset_every_s`. Samples in tools/kapto-synthetic/robots.
     #[arg(
         long,
         value_name = "FILE",
