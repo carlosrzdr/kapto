@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The robot an episode is recorded from ([`crate::record`]): its streams,
-//! each the sample arm's message ([`crate::payload`]) or a camera's frames
-//! ([`crate::camera`]), each at its own rate. Described by the command's
-//! flags ([`Robot::of`]) or by a robot file ([`Robot::parse`]):
+//! each the sample arm's message ([`crate::payload`]), a camera's frames
+//! ([`crate::camera`]) or a simulation's clock ([`crate::clock`]), each at
+//! its own rate. Described by the command's flags ([`Robot::of`]) or by a
+//! robot file ([`Robot::parse`]):
 //!
 //! ```toml
 //! [streams.arm_joints]
@@ -15,19 +16,28 @@
 //! rate_hz = 30
 //! size = "640x480"
 //! raw = false        # true: pixels in rgb8 instead of JPEG
+//!
+//! [streams.clock]
+//! kind = "clock"
+//! rate_hz = 100
+//! speed = 0.5          # simulated seconds a second; 1 if left out
+//! pause_every_s = 20   # with pause_for_s: paused at the end of each window
+//! pause_for_s = 3
+//! reset_every_s = 60   # its time back to zero
 //! ```
 
 use kapto_core::StreamId;
 use toml_edit::{Item, TableLike};
 
 use crate::Config;
+use crate::clock::Clock;
 
 /// The most streams a robot may have: each is given a port from 9000 in
 /// the declarations its recording carries.
 pub const MOST_STREAMS: usize = 512;
 
 /// What one of the robot's streams sends.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     /// The sample arm's message: 7 joints and the gripper.
     Arm,
@@ -40,10 +50,12 @@ pub enum Kind {
         /// Pixels in `rgb8` instead of JPEG.
         raw: bool,
     },
+    /// A simulation's clock.
+    Clock(Clock),
 }
 
 /// One of the robot's streams.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct RobotStream {
     /// Its name, as a stream's.
     pub id: String,
@@ -54,7 +66,7 @@ pub struct RobotStream {
 }
 
 /// The streams of a robot to record.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Robot {
     /// Its streams, in the order they are recorded.
     pub streams: Vec<RobotStream>,
@@ -156,6 +168,10 @@ impl Robot {
 }
 
 /// Stream `id` of a robot file, from its `table`.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "a clock's seconds, written as a whole number"
+)]
 fn stream(id: &str, table: &dyn TableLike) -> Result<RobotStream, String> {
     let rate_hz = match table.get("rate_hz") {
         None => return Err(format!("`streams.{id}` needs `rate_hz`, messages a second")),
@@ -189,9 +205,47 @@ fn stream(id: &str, table: &dyn TableLike) -> Result<RobotStream, String> {
                 &["kind", "rate_hz", "size", "raw"],
             )
         }
+        Some("clock") => {
+            let seconds = |key: &str| -> Result<Option<f64>, String> {
+                table
+                    .get(key)
+                    .map(|value| {
+                        value
+                            .as_float()
+                            .or_else(|| value.as_integer().map(|n| n as f64))
+                            .ok_or_else(|| format!("`streams.{id}.{key}` must be a number"))
+                    })
+                    .transpose()
+            };
+            let clock = Clock {
+                speed: seconds("speed")?.unwrap_or(1.0),
+                pause_every_s: seconds("pause_every_s")?,
+                pause_for_s: seconds("pause_for_s")?.unwrap_or(0.0),
+                reset_every_s: seconds("reset_every_s")?,
+            };
+            if table.contains_key("pause_for_s") != table.contains_key("pause_every_s") {
+                return Err(format!(
+                    "`streams.{id}` needs `pause_every_s` and `pause_for_s` together"
+                ));
+            }
+            clock
+                .validate()
+                .map_err(|problem| format!("`streams.{id}`: {problem}"))?;
+            (
+                Kind::Clock(clock),
+                &[
+                    "kind",
+                    "rate_hz",
+                    "speed",
+                    "pause_every_s",
+                    "pause_for_s",
+                    "reset_every_s",
+                ],
+            )
+        }
         _ => {
             return Err(format!(
-                "`streams.{id}` needs `kind`, \"arm\" or \"camera\""
+                "`streams.{id}` needs `kind`, \"arm\", \"camera\" or \"clock\""
             ));
         }
     };

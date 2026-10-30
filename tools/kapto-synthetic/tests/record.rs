@@ -22,7 +22,8 @@ use std::time::Duration;
 
 use kapto_capture::layout::stored_streams;
 use kapto_capture::reader::{read_recording, read_start};
-use kapto_config::carried::carried_streams;
+use kapto_config::carried::{carried_manifest, carried_streams};
+use kapto_core::simulated::{ClockReading, SimulatedClock};
 use kapto_decode::Value;
 use kapto_decode::camera::{Frame, frame};
 use kapto_synthetic::payload::{gripper_at, joints_at};
@@ -65,7 +66,13 @@ fn an_episode_reads_back_as_kapto_replays_it_each_stream_at_its_rate() {
     assert_eq!(recorded.messages, 2 * (500 + 100 + 10 + 5));
 
     let start = read_start(&recorded.path).unwrap();
-    let declared = carried_streams(&start.attachments, &recorded.path, None).unwrap();
+    let manifest = carried_manifest(&start.attachments, &recorded.path).unwrap();
+    assert_eq!(
+        manifest.as_ref().map(|manifest| manifest.id.as_str()),
+        Some("arm7"),
+        "the sample arm's package"
+    );
+    let declared = carried_streams(&start.attachments, &recorded.path, manifest.as_ref()).unwrap();
     let ids: Vec<String> = declared
         .iter()
         .map(|stream| stream.id.to_string())
@@ -197,4 +204,63 @@ fn the_command_refuses_a_recording_without_its_length_or_with_flags_it_would_ign
             .contains("cannot be used with")
     );
     assert!(!folder.exists(), "nothing written");
+}
+
+#[test]
+fn a_simulations_clock_is_recorded_with_its_role_and_reads_back_as_it_ran() {
+    let folder = scratch("clock");
+    // Half speed, paused the last second of every 4, reset every 10.
+    let robot = Robot::parse(
+        "[streams.arm_joints]\nkind = \"arm\"\nrate_hz = 100\n\n\
+         [streams.clock]\nkind = \"clock\"\nrate_hz = 100\nspeed = 0.5\n\
+         pause_every_s = 4\npause_for_s = 1\nreset_every_s = 10\n",
+    )
+    .unwrap();
+    let recorded = record(&robot, &folder, Duration::from_secs(25)).unwrap();
+
+    // The mapping gives the clock the role, beside the arm's joints.
+    let start = read_start(&recorded.path).unwrap();
+    let mapping = String::from_utf8(start.attachments["mapping.toml"].clone()).unwrap();
+    assert!(
+        mapping.contains("\"time.simulated\" = \"clock.time\""),
+        "{mapping}"
+    );
+    assert!(
+        mapping.contains("joint_1 = \"arm_joints.joint_positions[0]\""),
+        "{mapping}"
+    );
+
+    // Its readings, decoded as Kapto decodes them, make the mapping Kapto
+    // makes: a segment per reset, the pauses in them.
+    let declared = stored_streams(&recorded.path).unwrap();
+    let clock = declared
+        .iter()
+        .find(|stream| stream.id.as_str() == "clock")
+        .unwrap();
+    let decoder = clock.decoder.as_ref().unwrap().compile(8).unwrap();
+    let mut readings = Vec::new();
+    let mut values = vec![Value::default()];
+    read_recording(&recorded.path, |channel, message| {
+        if channel.topic == "clock" {
+            decoder.decode(message.data, &mut values).unwrap();
+            let Value::Time(simulated_ns) = values[0] else {
+                panic!("not a time: {:?}", values[0]);
+            };
+            readings.push(ClockReading {
+                receive_utc_ns: message.log_time as i64,
+                simulated_ns,
+            });
+        }
+        ControlFlow::Continue(())
+    })
+    .unwrap();
+    let mapped = SimulatedClock::from_readings(readings, 10);
+    assert_eq!(mapped.resets().len(), 2, "reset at 10 s and 20 s");
+    assert_eq!(mapped.segments().len(), 3);
+    // Within a run of 10 s: paused at 3-4 s and 7-8 s.
+    assert_eq!(mapped.segments()[0].pauses().len(), 2);
+    // Half speed, less the two paused seconds: 4 simulated seconds a run.
+    let run = mapped.segments()[0].simulated_ns();
+    assert!((run - 3_995_000_000).abs() <= 5_000_000, "{run}");
+    let _ = std::fs::remove_dir_all(&folder);
 }

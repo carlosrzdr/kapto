@@ -47,7 +47,7 @@ fn a_wrong_robot_file_is_refused_saying_what_is_wrong() {
         ("[streams.arm]\nkind = \"arm\"\n", "needs `rate_hz`"),
         (
             "[streams.arm]\nkind = \"leg\"\nrate_hz = 100\n",
-            "\"arm\" or \"camera\"",
+            "\"arm\", \"camera\" or \"clock\"",
         ),
         (
             "[streams.arm]\nkind = \"arm\"\nrate_hz = 0\n",
@@ -66,6 +66,18 @@ fn a_wrong_robot_file_is_refused_saying_what_is_wrong() {
             "`streams.arm.rate` isn't a key",
         ),
         (
+            "[streams.clock]\nkind = \"clock\"\nrate_hz = 100\npause_every_s = 10\n",
+            "together",
+        ),
+        (
+            "[streams.clock]\nkind = \"clock\"\nrate_hz = 100\nspeed = 0\n",
+            "`streams.clock`: `speed`",
+        ),
+        (
+            "[streams.clock]\nkind = \"clock\"\nrate_hz = 100\nsize = \"8x8\"\n",
+            "`streams.clock.size` isn't a key",
+        ),
+        (
             "[streams.Arm]\nkind = \"arm\"\nrate_hz = 100\n",
             "isn't a stream name",
         ),
@@ -76,11 +88,15 @@ fn a_wrong_robot_file_is_refused_saying_what_is_wrong() {
 }
 
 #[test]
-fn the_sample_robot_file_is_one_kapto_synthetic_records() {
-    let file = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("robots/arm_and_camera.toml"),
-    )
-    .unwrap();
-    let robot = Robot::parse(&file).unwrap();
-    assert_eq!(robot.streams.len(), 3);
+fn the_sample_robot_files_are_ones_kapto_synthetic_records() {
+    for (name, streams) in [("arm_and_camera.toml", 3), ("simulation.toml", 2)] {
+        let file = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("robots")
+                .join(name),
+        )
+        .unwrap();
+        let robot = Robot::parse(&file).unwrap();
+        assert_eq!(robot.streams.len(), streams, "{name}");
+    }
 }

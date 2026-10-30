@@ -1,0 +1,17 @@
+# A simulated robot for `kapto-synthetic --record <folder> --duration 120
+# --robot tools/kapto-synthetic/robots/simulation.toml`: the sample arm's
+# joints at 500 Hz beside the simulation's clock at 100 Hz, running at half
+# speed, paused for the last 2 s of every 15 and reset every 60. The
+# recording's mapping gives the clock the role `time.simulated`.
+
+[streams.arm_joints]
+kind = "arm"
+rate_hz = 500
+
+[streams.clock]
+kind = "clock"
+rate_hz = 100
+speed = 0.5
+pause_every_s = 15
+pause_for_s = 2
+reset_every_s = 60

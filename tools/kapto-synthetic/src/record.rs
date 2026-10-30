@@ -7,10 +7,11 @@
 //!
 //! Only the recording is written (`recording.mcap`), not the rest of an
 //! episode's folder (`episode.json`, the manifest, `_FINALISED`). It
-//! carries one file, the streams' declarations (`streams.toml`), and each
-//! stream's layout is stored in its channel, as Kapto's recorder stores
-//! them, so it can be read back and decoded without anything else, by its
-//! declarations or by its stored layouts. Each message's receive
+//! carries a robot package as a recording does, the sample arm's with the
+//! streams' declarations (`streams.toml`) and a mapping of its own
+//! (`package`), and each stream's layout is stored in its channel, as
+//! Kapto's recorder stores them, so it can be read back, decoded and
+//! replayed without anything else. Each message's receive
 //! time is the moment it was due; its source time, the same moment. A
 //! camera's frame is stored as Kapto stores one it received over TCP:
 //! after its length, in 4 bytes.
@@ -22,10 +23,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use kapto_capture::layout::stored_schema;
 use kapto_capture::{Batch, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_config::carried::{carried_file, first};
-use kapto_config::parse_streams;
+use kapto_config::{PACKAGE_FILE, QA_FILE, parse_streams};
 use kapto_core::{ClockMap, ClockSample, KaptoError, RecvTime};
 
 use crate::camera::Frames;
+use crate::clock;
 use crate::payload::{SIZE, Sample, gripper_at, joints_at};
 use crate::robot::{Kind, Robot, RobotStream};
 
@@ -36,6 +38,11 @@ pub use kapto_capture::finalise::RECORDING_FILE;
 /// The sample arm's stream declaration, whose message every arm stream
 /// sends.
 const ARM7_STREAMS: &str = include_str!("../../../packages/arm7/streams.toml");
+/// The rest of the sample arm's package, which a recording carries.
+const ARM7_PACKAGE: &str = include_str!("../../../packages/arm7/package.toml");
+const ARM7_URDF: &str = include_str!("../../../packages/arm7/urdf/arm7.urdf");
+const ARM7_MAPPING: &str = include_str!("../../../packages/arm7/mapping.toml");
+const ARM7_QA: &str = include_str!("../../../packages/arm7/qa.toml");
 
 /// What [`record`] wrote.
 #[derive(Clone, Debug)]
@@ -68,9 +75,11 @@ impl Sending<'_> {
 
     /// Its largest message, in bytes: a camera's frame after its length.
     fn largest(&self) -> usize {
-        self.frames
-            .as_ref()
-            .map_or(SIZE, |frames| frames.largest() + 4)
+        match (&self.frames, self.stream.kind) {
+            (Some(frames), _) => frames.largest() + 4,
+            (None, Kind::Clock(_)) => clock::SIZE,
+            (None, _) => SIZE,
+        }
     }
 }
 
@@ -118,14 +127,11 @@ pub fn record(robot: &Robot, folder: &Path, duration: Duration) -> Result<Record
     let failed = |error: KaptoError| error.to_string();
     let mut recording =
         Recording::create(&path, &channels, &clock, &WriterConfig::default()).map_err(failed)?;
-    recording
-        .attach(
-            "streams.toml",
-            "application/toml",
-            start_utc_ns,
-            declarations.as_bytes(),
-        )
-        .map_err(failed)?;
+    for (name, media_type, contents) in package(robot, &declarations) {
+        recording
+            .attach(name, media_type, start_utc_ns, contents.as_bytes())
+            .map_err(failed)?;
+    }
     let messages = written(&mut recording, &mut sending, start_utc_ns, duration)?;
     recording.finish(&clock).map_err(failed)?;
     Ok(Recorded {
@@ -171,6 +177,8 @@ fn written(
                 let length = u32::try_from(frame.len()).unwrap_or(u32::MAX);
                 message.extend_from_slice(&length.to_le_bytes());
                 message.extend_from_slice(frame);
+            } else if let Kind::Clock(clock) = one.stream.kind {
+                message.extend_from_slice(&clock.message(seconds));
             } else {
                 let mut arm = [0_u8; SIZE];
                 Sample {
@@ -196,13 +204,14 @@ fn written(
 
 /// Each of `robot`'s streams, ready to send: a camera's frames made.
 fn sending(robot: &Robot) -> Result<Vec<Sending<'_>>, String> {
-    let (mut arms, mut cameras) = (0_u16, 0_u16);
+    let (mut arms, mut cameras, mut clocks) = (0_u16, 0_u16, 0_u16);
     robot
         .streams
         .iter()
         .map(|stream| {
             let (nth, frames) = match stream.kind {
                 Kind::Arm => (&mut arms, None),
+                Kind::Clock(_) => (&mut clocks, None),
                 Kind::Camera { width, height, raw } => {
                     let frames = if raw {
                         Frames::raw(width, height, stream.rate_hz)
@@ -264,9 +273,54 @@ fn streams_toml(sending: &[Sending<'_>]) -> String {
                     one.largest()
                 );
             }
+            Kind::Clock(_) => {
+                _ = write!(
+                    text,
+                    "\n[streams.{id}]\nrate_hz = {rate_hz}\nmax_message_bytes = {}\n\
+                     udp = {{ bind = \"127.0.0.1:{port}\" }}\n\
+                     decoder = {{ kind = \"struct\", fields = [{{ name = \"time\", type = \"time\", offset = 0, unit = \"s\" }}] }}\n",
+                    clock::SIZE
+                );
+            }
         }
     }
     text
+}
+
+/// The files of the robot package the recording carries, each with its
+/// media type, as a recording
+/// carries its package's, but its meshes: the sample arm's description,
+/// its quality checks, `declarations` as its streams, and a mapping that
+/// drives the arm by a stream named `arm_joints` if the robot has one, as
+/// `packages/arm7` does, and gives a clock the role `time.simulated`, so
+/// what reads the recording follows the simulation's time.
+fn package(robot: &Robot, declarations: &str) -> Vec<(&'static str, &'static str, String)> {
+    let mut mapping = String::new();
+    if robot
+        .streams
+        .iter()
+        .any(|stream| stream.id == "arm_joints" && stream.kind == Kind::Arm)
+    {
+        mapping.push_str(ARM7_MAPPING);
+    }
+    if let Some(clock) = robot
+        .streams
+        .iter()
+        .find(|stream| matches!(stream.kind, Kind::Clock(_)))
+    {
+        if !mapping.contains("[roles]") {
+            mapping.push_str("\n[roles]\n");
+        }
+        _ = writeln!(mapping, "\"time.simulated\" = \"{}.time\"", clock.id);
+    }
+    let toml = "application/toml";
+    vec![
+        (PACKAGE_FILE, toml, ARM7_PACKAGE.to_owned()),
+        ("urdf/arm7.urdf", "application/xml", ARM7_URDF.to_owned()),
+        (QA_FILE, toml, ARM7_QA.to_owned()),
+        ("streams.toml", toml, declarations.to_owned()),
+        ("mapping.toml", toml, mapping),
+    ]
 }
 
 #[cfg(test)]

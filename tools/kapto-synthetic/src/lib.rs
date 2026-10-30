@@ -15,6 +15,7 @@
 //! described in a robot file ([`robot`]).
 
 pub mod camera;
+pub mod clock;
 pub mod faults;
 pub mod output;
 pub mod pacing;
