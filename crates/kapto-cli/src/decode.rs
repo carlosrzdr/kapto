@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Args, ValueEnum};
+use kapto_capture::RecordedSchema;
 use kapto_capture::finalise::RECORDING_FILE;
 use kapto_capture::reader::{
     ChannelSummary, RecordedChannel, RecordedMessage, read_recording, recorded_channels,
@@ -223,7 +224,7 @@ fn channel(stream: &StreamDeclaration) -> RecordedChannel {
             .unwrap_or_default(),
         schema: stored
             .and_then(|stored| stored.schema)
-            .map(crate::record::recorded_schema),
+            .map(RecordedSchema::from),
     }
 }
 

@@ -1666,7 +1666,9 @@ name = "kapto-capture"
 version = "0.0.0"
 dependencies = [
  "criterion",
+ "kapto-config",
  "kapto-core",
+ "kapto-decode",
  "kapto-store",
  "kapto-testkit",
  "mcap",

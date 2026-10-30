@@ -14,20 +14,19 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use kapto_capture::RecordedSchema;
+use kapto_capture::layout::stored_schema;
 use kapto_capture::loss::{RateGap, SequenceField, SequenceWidth};
 use kapto_capture::{
-    ChannelSchema, ChannelSpec, KeptStream, LossDetection, PreRollStream, RingConfig, StreamIndex,
+    ChannelSpec, KeptStream, LossDetection, PreRollStream, RingConfig, StreamIndex,
     recover_interrupted,
 };
 use kapto_config::{
-    DecoderDeclaration, Durability, FramingDeclaration, MAX_DATAGRAM_BYTES, PACKAGE_FILE,
-    Reliability, Ros2Declaration, SequenceDeclaration, SequenceType, StreamDeclaration,
-    TcpDeclaration, TcpEndpointDeclaration, msg_files, parse_streams, read_config_file,
+    Durability, FramingDeclaration, MAX_DATAGRAM_BYTES, PACKAGE_FILE, Reliability, Ros2Declaration,
+    SequenceDeclaration, SequenceType, StreamDeclaration, TcpDeclaration, TcpEndpointDeclaration,
+    msg_files, parse_streams, read_config_file,
 };
 use kapto_core::clock::monotonic_now;
 use kapto_core::{ClockSample, EpisodeId, ErrorCode, KaptoError, StreamId, say};
-use kapto_decode::{CDR_ENCODING, ROS2MSG_ENCODING, StoredSchema, TOPIC_METADATA};
 use kapto_robot::{Package, is_mesh_or_texture, load_package};
 use kapto_store::PackageIdentity;
 use kapto_transport::ros2::{self, Qos, Ros2Subscription};
@@ -82,53 +81,6 @@ impl Default for RecordSettings {
             start_wait: Duration::from_secs(6),
         }
     }
-}
-
-/// A decoder's schema as a recording stores it.
-pub(crate) fn recorded_schema(schema: StoredSchema) -> RecordedSchema {
-    RecordedSchema {
-        name: schema.name,
-        encoding: schema.encoding.to_owned(),
-        data: schema.data,
-    }
-}
-
-/// A stream's decoder as the schema stored with its channel, so the
-/// recording can be decoded without its `streams.toml`.
-fn channel_schema(id: &StreamId, decoder: &DecoderDeclaration) -> ChannelSchema {
-    let stored = decoder.stored(id.as_str());
-    ChannelSchema {
-        message_encoding: stored.message_encoding.to_owned(),
-        schema: stored.schema.map(recorded_schema),
-        metadata: stored.channel_metadata,
-    }
-}
-
-/// The schema stored with a stream's channel: its decoder's; for a ROS 2
-/// topic without one, the topic's type and definition as rosbag2 stores them,
-/// so ROS 2's tools read it, with no fields of Kapto's; none otherwise. A
-/// topic's channel also names the topic, as the channel is named after the
-/// stream.
-fn stored_schema(declaration: &StreamDeclaration) -> Option<ChannelSchema> {
-    let mut schema = match (&declaration.decoder, &declaration.ros2) {
-        (Some(decoder), _) => channel_schema(&declaration.id, decoder),
-        (None, Some(topic)) => ChannelSchema {
-            message_encoding: CDR_ENCODING.to_owned(),
-            schema: Some(RecordedSchema {
-                name: topic.message_type.clone(),
-                encoding: ROS2MSG_ENCODING.to_owned(),
-                data: topic.definition.clone().into_bytes(),
-            }),
-            metadata: BTreeMap::new(),
-        },
-        (None, None) => return None,
-    };
-    if let Some(topic) = &declaration.ros2 {
-        schema
-            .metadata
-            .insert(TOPIC_METADATA.to_owned(), topic.topic.clone());
-    }
-    Some(schema)
 }
 
 /// Everything a session needs, worked out from the stream declarations.
@@ -1025,6 +977,7 @@ fn session(
 
 #[cfg(test)]
 mod tests {
+    use kapto_capture::RecordedSchema;
     use kapto_config::{ConfigFile, parse_streams_with};
     use kapto_core::ByteOrder;
 

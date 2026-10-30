@@ -11,6 +11,7 @@ pub mod durability;
 pub mod finalise;
 pub mod hash_behind;
 pub mod kept;
+pub mod layout;
 pub mod loss;
 pub mod post_roll;
 pub mod pre_roll;

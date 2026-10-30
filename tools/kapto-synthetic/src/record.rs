@@ -7,8 +7,10 @@
 //!
 //! Only the recording is written (`recording.mcap`), not the rest of an
 //! episode's folder (`episode.json`, the manifest, `_FINALISED`). It
-//! carries one file, the streams' declarations (`streams.toml`), so it can
-//! be read back and decoded without anything else. Each message's receive
+//! carries one file, the streams' declarations (`streams.toml`), and each
+//! stream's layout is stored in its channel, as Kapto's recorder stores
+//! them, so it can be read back and decoded without anything else, by its
+//! declarations or by its stored layouts. Each message's receive
 //! time is the moment it was due; its source time, the same moment. A
 //! camera's frame is stored as Kapto stores one it received over TCP:
 //! after its length, in 4 bytes.
@@ -17,6 +19,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use kapto_capture::layout::stored_schema;
 use kapto_capture::{Batch, ChannelSpec, LossCounters, Recording, WriterConfig};
 use kapto_config::carried::{carried_file, first};
 use kapto_config::parse_streams;
@@ -84,7 +87,7 @@ pub fn record(robot: &Robot, folder: &Path, duration: Duration) -> Result<Record
     let mut sending = sending(robot)?;
     let path = folder.join(RECORDING_FILE);
     let declarations = streams_toml(&sending);
-    parse_streams(&carried_file(
+    let declared = parse_streams(&carried_file(
         &path,
         "streams.toml",
         declarations.as_bytes(),
@@ -102,18 +105,16 @@ pub fn record(robot: &Robot, folder: &Path, duration: Duration) -> Result<Record
         utc_ns: start_utc_ns,
         uncertainty: Duration::ZERO,
     });
-    let channels = sending
+    // Each stream's layout in its channel, as Kapto's recorder stores it.
+    let channels: Vec<ChannelSpec> = declared
         .iter()
         .zip(0_u16..)
-        .map(|(one, index)| {
-            let id = one
-                .stream
-                .id
-                .parse()
-                .map_err(|_| format!("`{}` isn't a stream name", one.stream.id))?;
-            Ok(ChannelSpec::from((index, id)))
+        .map(|(declaration, index)| ChannelSpec {
+            stream: index,
+            id: declaration.id.clone(),
+            schema: stored_schema(declaration),
         })
-        .collect::<Result<Vec<_>, String>>()?;
+        .collect();
     let failed = |error: KaptoError| error.to_string();
     let mut recording =
         Recording::create(&path, &channels, &clock, &WriterConfig::default()).map_err(failed)?;

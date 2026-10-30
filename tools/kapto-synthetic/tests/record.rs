@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! An episode written straight to a recording, read back as Kapto replays
-//! one: the declarations it carries parse, every stream has its rate's
+//! one: the declarations it carries parse, each stream's layout is stored
+//! in its channel as well, every stream has its rate's
 //! messages, each arm's values are where the arm was when they were due,
 //! and a camera's frames are whole. What can't be recorded is refused
 //! before anything is written, saying why.
@@ -19,6 +20,7 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use kapto_capture::layout::stored_streams;
 use kapto_capture::reader::{read_recording, read_start};
 use kapto_config::carried::carried_streams;
 use kapto_decode::Value;
@@ -69,6 +71,13 @@ fn an_episode_reads_back_as_kapto_replays_it_each_stream_at_its_rate() {
         .map(|stream| stream.id.to_string())
         .collect();
     assert_eq!(ids, ["arm_joints", "arm_slow", "camera", "camera_raw"]);
+    // Each stream's layout is stored in its channel too, as Kapto's
+    // recorder stores it: the same layout, for what reads stored ones.
+    let stored = stored_streams(&recorded.path).unwrap();
+    for (carried, stored) in declared.iter().zip(&stored) {
+        assert_eq!(carried.id, stored.id);
+        assert_eq!(carried.decoder, stored.decoder, "{}", carried.id);
+    }
     let decoders: BTreeMap<String, _> = declared
         .iter()
         .filter_map(|stream| {

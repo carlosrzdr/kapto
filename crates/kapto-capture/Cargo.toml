@@ -9,7 +9,11 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# The stream declarations a stream's stored layout is made from, and read
+# back as.
+kapto-config.workspace = true
 kapto-core.workspace = true
+kapto-decode.workspace = true
 kapto-store.workspace = true
 mcap.workspace = true
 rtrb.workspace = true
